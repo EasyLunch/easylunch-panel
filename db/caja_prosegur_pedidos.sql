@@ -561,6 +561,18 @@ begin
   return (select json_build_object('pedidos', pedidos, 'actualizado', actualizado, 'version', version)
           from public.caja_retiros_planilla where local = 'prosegur' and fecha = p_fecha);
 end $$;
+-- Pedidos de días anteriores que nadie retiró ("Sin entregar"): últimos p_dias días, sin contar hoy.
+create or replace function public.caja_retiros_sin_entregar(p_token text, p_dias int default 10)
+returns json language plpgsql stable security definer set search_path = public as $$
+declare v_hoy date := (now() at time zone 'America/Argentina/Buenos_Aires')::date;
+begin
+  perform public.caja__permiso(p_token, 'ver');
+  return coalesce((select json_agg(x.p || jsonb_build_object('fecha', x.fecha) order by x.fecha desc, x.p->>'apellido', x.p->>'nombre')
+    from (select rp.fecha, e.p from public.caja_retiros_planilla rp, jsonb_array_elements(rp.pedidos) e(p)
+          where rp.local = 'prosegur' and rp.fecha < v_hoy and rp.fecha >= v_hoy - greatest(1, least(coalesce(p_dias, 10), 60))
+            and not exists (select 1 from public.caja_retiros r where r.local = 'prosegur' and r.fecha = rp.fecha and r.id_usuario = e.p->>'id_usuario')) x), '[]');
+end $$;
+grant execute on function public.caja_retiros_sin_entregar(text, int) to anon, authenticated;
 grant execute on function public.caja_retiros_planilla_publicar(text, date, date, jsonb, text) to anon, authenticated;
 grant execute on function public.caja_retiros_planilla_dia(text, date) to anon, authenticated;
 

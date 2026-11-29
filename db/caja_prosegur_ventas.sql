@@ -370,6 +370,7 @@ end $$;
 create or replace function public.caja__calcular(p_items jsonb)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare it jsonb; p public.caja_productos; pr record; v_cant int; v_sub numeric := 0; v_tot numeric := 0; lineas jsonb := '[]';
+        v_dm numeric; v_man numeric; v_final numeric; v_did bigint; v_dnom text;
 begin
   if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then raise exception 'El ticket está vacío.'; end if;
   for it in select * from jsonb_array_elements(p_items) loop
@@ -381,10 +382,19 @@ begin
     end if;
     select * into pr from public.caja__precio(p, now());
     if pr.lista is null then raise exception '"%" no tiene precio.', p.nombre; end if;
+    v_final := pr.final; v_did := pr.desc_id; v_dnom := pr.desc_nombre;
+    -- Plato del día anterior: el cajero puede aplicar un descuento de hasta 20 % (no se suma a otro descuento: vale el mayor)
+    v_dm := coalesce(nullif(it->>'dm', '')::numeric, 0);
+    if v_dm <> 0 then
+      if not p.sobrante then raise exception 'El descuento de "plato de ayer" solo se puede aplicar a los platos del día anterior.'; end if;
+      if v_dm < 0 or v_dm > 20 then raise exception 'El descuento para platos del día anterior es de hasta 20 %%.'; end if;
+      v_man := round(pr.lista * (1 - v_dm / 100), 2);
+      if v_man < v_final then v_final := v_man; v_did := null; v_dnom := 'Plato de ayer −' || trim(to_char(v_dm, 'FM990')) || '%'; end if;
+    end if;
     lineas := lineas || jsonb_build_object('p', p.id, 'nombre', p.nombre, 'categoria', p.categoria, 'tipo', p.tipo, 'cant', v_cant, 'lista', pr.lista,
-                            'unit', pr.final, 'desc_id', pr.desc_id, 'desc_nombre', pr.desc_nombre, 'total', round(pr.final * v_cant, 2), 'iva', p.iva);
+                            'unit', v_final, 'desc_id', v_did, 'desc_nombre', v_dnom, 'total', round(v_final * v_cant, 2), 'iva', p.iva);
     v_sub := v_sub + pr.lista * v_cant;
-    v_tot := v_tot + round(pr.final * v_cant, 2);
+    v_tot := v_tot + round(v_final * v_cant, 2);
   end loop;
   return jsonb_build_object('lineas', lineas, 'sub', round(v_sub, 2), 'tot', round(v_tot, 2));
 end $$;

@@ -95,14 +95,17 @@ export default async function handler(req, res) {
     const retirados = await rpc('caja_retiros_dia', { p_token: token, p_fecha: fecha })   // valida la sesión y el permiso
     // Primero, la lista final de la planilla de modificaciones de Biel (con altas, bajas, cambios y temporales).
     // La publica el Apps Script cada 10 minutos y al guardar un cambio. Si no está (o tiene más de 3 horas), los pedidos crudos de la app.
+    // Pedidos de días anteriores que nadie retiró (pasan a "Sin entregar" en vez de quedar pendientes)
+    let sinEntregar = []
+    try { sinEntregar = await rpc('caja_retiros_sin_entregar', { p_token: token, p_dias: 10 }) || [] } catch (e) { sinEntregar = [] }
     let pl = null
     try { pl = await rpc('caja_retiros_planilla_dia', { p_token: token, p_fecha: fecha }) } catch (e) { pl = null }
     if (pl && Array.isArray(pl.pedidos) && Date.now() - new Date(pl.actualizado).getTime() < 3 * 3600 * 1000) {
       const pedidos = pl.pedidos.slice().sort((a, b) => (a.apellido + ' ' + a.nombre).localeCompare(b.apellido + ' ' + b.nombre, 'es'))
-      return res.status(200).json({ fecha, pedidos, retirados, fuente: 'planilla', actualizado: pl.actualizado })
+      return res.status(200).json({ fecha, pedidos, retirados, fuente: 'planilla', actualizado: pl.actualizado, sin_entregar: sinEntregar })
     }
     const pedidos = pedidosDelDia(await traerPedidos(), fecha)
-    return res.status(200).json({ fecha, pedidos, retirados, fuente: 'app' })
+    return res.status(200).json({ fecha, pedidos, retirados, fuente: 'app', sin_entregar: sinEntregar })
   } catch (e) {
     return res.status(e.status === 400 ? 400 : 502).json({ message: String((e && e.message) || e) })
   }

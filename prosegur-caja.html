@@ -212,6 +212,10 @@
         .pe-pie .env{background:#16a34a;color:white;} .pe-pie .env:disabled{opacity:.5;}
         .pe-pie .vol{background:#f1f5f9;color:#334155;}
         .ico .bad-n{background:#ef4444;color:white;border-radius:999px;font-size:12px;min-width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;padding:0 6px;}
+        .item .dm{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:#92400e;}
+        .item .dm span{font-weight:700;margin-right:2px;}
+        .item .dm button{height:34px;min-width:46px;padding:0 10px;border-radius:9px;border:2px solid #fde68a;background:#fffbeb;color:#92400e;font-weight:800;font-size:13px;}
+        .item .dm button.on{background:#f59e0b;border-color:#f59e0b;color:white;}
         .prod .ayer{display:inline-block;align-self:flex-start;background:#fef3c7;color:#92400e;font-size:11px;font-weight:800;border-radius:6px;padding:2px 6px;}
         /* tablet vertical / pantallas angostas: el ticket pasa a una barra abajo que se abre */
         @media (max-width:900px){
@@ -356,7 +360,7 @@
     </div>
     <div class="ret-bar">
         <input type="search" id="rt-q" placeholder="Buscar por apellido, nombre o últimos números del DNI" autocomplete="off" aria-label="Buscar persona">
-        <div class="seg" id="rt-f"><button type="button" data-f="pend" class="on">Pendientes</button><button type="button" data-f="ok">Entregados</button><button type="button" data-f="todos">Todos</button></div>
+        <div class="seg" id="rt-f"><button type="button" data-f="pend" class="on">Pendientes</button><button type="button" data-f="ok">Entregados</button><button type="button" data-f="todos">Todos</button><button type="button" data-f="sin" id="rt-f-sin">Sin entregar</button></div>
     </div>
     <div class="ret-lista" id="rt-lista"></div>
 </div>
@@ -555,12 +559,17 @@ function sumar(id,d){
     if(it.cant>99)it.cant=99;
     guardarTicket();pintarTicket();pintarGrid();
 }
+function itemsTicket(){return S.ticket.map(function(x){var o={id:x.id,cant:x.cant};if(x.dm)o.dm=x.dm;return o;});}
+var DM_OPC=[0,10,15,20];   // descuento para platos del día anterior (hasta 20 %)
 function calcular(){
     var ahora=new Date(),lineas=[],sub=0,desc=0,malas=0;
     S.ticket.forEach(function(it){
         var p=porId(it.id),ok=p&&EL.enCaja(p)&&EL.precioLista(p)!=null;
         if(!ok){malas++;lineas.push({it:it,p:p,mal:true});return;}
         var pf=EL.precioFinal(p,S.desc,ahora);
+        if(it.dm&&p.sobrante){var man=Math.round(pf.lista*(1-it.dm/100)*100)/100;
+            if(man<pf.final)pf={lista:pf.lista,final:man,ahorro:Math.round((pf.lista-man)*100)/100,desc:{nombre:'Plato de ayer −'+it.dm+'%'}};}
+        if(it.dm&&!p.sobrante)it.dm=0;
         var l={it:it,p:p,pf:pf,lista:pf.lista*it.cant,total:Math.round(pf.final*it.cant*100)/100};
         sub+=l.lista;desc+=l.lista-l.total;lineas.push(l);
     });
@@ -575,7 +584,8 @@ function pintarTicket(){
         if(l.mal)return '<div class="item mal"><div class="l1"><span>'+esc(nombre)+'</span><span>—</span></div><div class="l2"><span class="unit">Ya no está disponible: quitalo del ticket</span><div class="qty"><button type="button" data-id="'+esc(l.it.id)+'" data-d="-999" aria-label="Quitar">✕</button></div></div></div>';
         return '<div class="item"><div class="l1"><span>'+esc(nombre)+'</span><span>'+plata(l.total)+'</span></div>'+
             '<div class="l2"><span class="unit">'+plata(l.pf.final)+' c/u'+(l.pf.desc?'<span class="d">'+esc(l.pf.desc.nombre)+' −'+plata(l.pf.ahorro)+'</span>':'')+'</span>'+
-            '<div class="qty"><button type="button" data-id="'+esc(l.it.id)+'" data-d="-1" aria-label="Uno menos">−</button><span class="n">'+l.it.cant+'</span><button type="button" data-id="'+esc(l.it.id)+'" data-d="1" aria-label="Uno más">+</button></div></div></div>';
+            '<div class="qty"><button type="button" data-id="'+esc(l.it.id)+'" data-d="-1" aria-label="Uno menos">−</button><span class="n">'+l.it.cant+'</span><button type="button" data-id="'+esc(l.it.id)+'" data-d="1" aria-label="Uno más">+</button></div></div>'+
+            (l.p.sobrante?'<div class="dm"><span>Plato de ayer · descuento:</span>'+DM_OPC.map(function(v){return '<button type="button" data-dm="'+v+'" data-id="'+esc(l.it.id)+'" class="'+((l.it.dm||0)===v?'on':'')+'">'+(v?v+'%':'Sin')+'</button>';}).join('')+'</div>':'')+'</div>';
     }).join('');
     $('t-sub').textContent=plata(c.sub);
     $('f-desc').style.display=c.desc>0?'flex':'none';$('t-desc').textContent='−'+plata(c.desc);
@@ -588,6 +598,8 @@ function pintarTicket(){
     $('bt-total').textContent=plata(c.total);
 }
 $('items').addEventListener('click',function(e){
+    var m=e.target.closest('button[data-dm]');
+    if(m){var it=S.ticket.filter(function(x){return String(x.id)===m.getAttribute('data-id');})[0];if(it){it.dm=Number(m.getAttribute('data-dm'))||0;guardarTicket();pintarTicket();}return;}
     var b=e.target.closest('button[data-d]');if(!b)return;
     var d=Number(b.getAttribute('data-d'));
     sumar(b.getAttribute('data-id'),d===-999?-999:d);
@@ -654,7 +666,7 @@ function iniciarQR(){
     var c=calcular();clearTimeout(QR.t);QR.activo=true;QR.id=null;errCobro('');
     $('mc-qr-box').innerHTML='';$('mc-qr-otro').style.display='none';$('mc-qr-cancelar').style.display='';$('mc-qr-manual-w').style.display='none';
     qrEstado('Generando el QR…',true);$('mc-qr-sub').textContent='El cliente escanea con la app de Mercado Pago o la de su banco.';
-    apiMP({accion:'crear',items:S.ticket.map(function(x){return {id:x.id,cant:x.cant};}),total:c.total,client_id:C.clientId})
+    apiMP({accion:'crear',items:itemsTicket(),total:c.total,client_id:C.clientId})
     .then(function(d){
         if(!QR.activo)return;
         QR.id=d.id;
@@ -732,7 +744,7 @@ $('mc-confirmar').onclick=function(){
         if(!(recibido>=c.total)){errCobro('El monto recibido es menor que el total.');return;}
     }
     C.ocupado=true;$('mc-confirmar').disabled=true;$('mc-confirmar').textContent='Registrando…';errCobro('');
-    EL.rpc('caja_venta_registrar',{p_token:S.token,p_items:S.ticket.map(function(x){return {id:x.id,cant:x.cant};}),p_medio:C.medio,
+    EL.rpc('caja_venta_registrar',{p_token:S.token,p_items:itemsTicket(),p_medio:C.medio,
         p_total_esperado:c.total,p_recibido:recibido,p_client_id:C.clientId,
         p_detalle:C.medio==='tarjeta'?{tipo:C.tipoTj||'debito',cupon:$('mc-tj-cupon').value.trim()}:null})
     .then(function(v){
@@ -909,17 +921,33 @@ function cargarRetiros(silencio){
     if(!silencio)$('rt-lista').innerHTML='<div class="vacio">Trayendo los pedidos de hoy…</div>';
     return fetch('/api/caja-retiros',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:S.token})})
     .then(function(r){return r.json().catch(function(){return {message:'Respuesta inválida ('+r.status+')'};}).then(function(d){if(!r.ok)throw new Error(d.message||('Error '+r.status));return d;});})
-    .then(function(d){RT.pedidos=d.pedidos||[];RT.fecha=d.fecha;RT.fuente=d.fuente;RT.act=d.actualizado;RT.ret={};(d.retirados||[]).forEach(function(x){RT.ret[x.id_usuario]=x;});pintarRetiros();})
+    .then(function(d){RT.pedidos=d.pedidos||[];RT.fecha=d.fecha;RT.fuente=d.fuente;RT.act=d.actualizado;RT.ret={};RT.sin=d.sin_entregar||[];(d.retirados||[]).forEach(function(x){RT.ret[x.id_usuario]=x;});pintarRetiros();})
     .catch(function(err){if(!silencio)$('rt-lista').innerHTML='<div class="vacio">No se pudieron traer los pedidos: '+esc(err.message)+'</div>';});
 }
 $('rt-q').addEventListener('input',pintarRetiros);
 $('rt-f').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;RT.f=b.getAttribute('data-f');[].forEach.call($('rt-f').children,function(x){x.classList.toggle('on',x===b);});pintarRetiros();});
+function fechaCortaR(f){var x=String(f).slice(0,10).split('-'),dt=new Date(+x[0],+x[1]-1,+x[2]);return ['dom','lun','mar','mié','jue','vie','sáb'][dt.getDay()]+' '+x[2]+'/'+x[1];}
+function pintarSinEntregar(q){
+    var l=(RT.sin||[]).filter(function(p){return !q||sinTildes(p.apellido+' '+p.nombre+' '+p.nombre+' '+p.apellido+' '+p.dni).indexOf(q)!==-1;});
+    if(!(RT.sin||[]).length){$('rt-lista').innerHTML='<div class="vacio">No quedó ningún pedido sin retirar en los últimos días. 👌</div>';return;}
+    if(!l.length){$('rt-lista').innerHTML='<div class="vacio">No encontré a nadie con "'+esc(q)+'".</div>';return;}
+    $('rt-lista').innerHTML='<div class="vacio" style="padding:4px 0 12px;font-size:14px">Pedidos de días anteriores que nadie vino a buscar (últimos 10 días). No cuentan como pendientes de hoy.</div>'+
+        l.map(function(p,i){
+            return '<div class="rc np"><div class="n">'+esc(p.apellido)+(p.apellido?', ':'')+esc(p.nombre)+'</div>'+
+                '<div class="d">Pedido del <b>'+esc(fechaCortaR(p.fecha))+'</b>'+(p.dni?' · DNI terminado en '+esc(p.dni):'')+'</div>'+
+                '<ul>'+(p.items||[]).map(function(it){return '<li>'+esc(it.nombre)+(it.pagado?'':' <b style="color:#b91c1c">(no pagado)</b>')+'</li>';}).join('')+'</ul>'+
+                '<span class="bad r">Sin entregar</span><button class="ent" type="button" data-tarde="'+i+'" style="background:#64748b">Entregar igual</button></div>';
+        }).join('');
+    RT.sinVista=l;
+}
 function pintarRetiros(){
+    var ns=(RT.sin||[]).length;$('rt-f-sin').textContent='Sin entregar'+(ns?' ('+ns+')':'');
     var ent=RT.pedidos.filter(function(p){return RT.ret[p.id_usuario];}).length;
     var f=RT.fecha?RT.fecha.split('-').reverse().slice(0,2).join('/'):'';
     $('rt-cnt').textContent=f+' · '+ent+' de '+RT.pedidos.length+' entregados';
     $('rt-cnt').title=RT.fuente==='planilla'?'Lista de la planilla de Biel (con altas, bajas y cambios), actualizada '+horaDe(RT.act):'Pedidos de la app (la planilla de Biel todavía no publicó la lista de hoy)';
     var q=sinTildes($('rt-q').value.trim());
+    if(RT.f==='sin')return pintarSinEntregar(q);
     var l=RT.pedidos.filter(function(p){
         var r=!!RT.ret[p.id_usuario];
         if(RT.f==='pend'&&r)return false;if(RT.f==='ok'&&!r)return false;
@@ -938,18 +966,31 @@ function pintarRetiros(){
     }).join('');
 }
 $('rt-lista').addEventListener('click',function(e){
+    var t=e.target.closest('[data-tarde]');
+    if(t&&!RT.ocupado){
+        var ps=RT.sinVista[Number(t.getAttribute('data-tarde'))];if(!ps)return;
+        var nom=(ps.nombre+' '+ps.apellido).trim();
+        confirmar({titulo:'¿Entregar el pedido del '+fechaCortaR(ps.fecha)+'?',texto:nom+' se lleva hoy el pedido de ese día'+(ps.pago_pendiente?' (ojo: figura SIN PAGAR)':'')+'. Queda registrado como entregado tarde.',si:'Sí, entregar',ico:'📦',
+            ok:function(){RT.ocupado=true;return EL.rpc('caja_retiro_marcar',{p_token:S.token,p_fecha:String(ps.fecha).slice(0,10),p_id_usuario:ps.id_usuario,p_nombre:nom,p_detalle:(ps.items||[]).map(function(i){return i.nombre;}).join(' + ')+' (entregado tarde)'})
+                .then(function(){RT.sin=RT.sin.filter(function(x){return x!==ps;});aviso('Entregado a '+nom+'.');pintarRetiros();})
+                .catch(function(err){aviso(err.message,true);throw err;}).then(function(){RT.ocupado=false;},function(e){RT.ocupado=false;throw e;});}});
+        return;
+    }
     var b=e.target.closest('[data-ent],[data-des]');if(!b||RT.ocupado)return;
     var id=b.getAttribute('data-ent')||b.getAttribute('data-des');
     var p=RT.pedidos.filter(function(x){return x.id_usuario===id;})[0];if(!p)return;
     var nombre=(p.nombre+' '+p.apellido).trim();
     if(b.hasAttribute('data-des')){
-        if(!confirm('¿Deshacer la entrega de '+nombre+'? Va a volver a aparecer como pendiente.'))return;
-        RT.ocupado=true;
-        EL.rpc('caja_retiro_deshacer',{p_token:S.token,p_fecha:RT.fecha,p_id_usuario:id}).then(function(){delete RT.ret[id];pintarRetiros();})
-        .catch(function(err){aviso(err.message,true);}).then(function(){RT.ocupado=false;});
+        confirmar({titulo:'¿Deshacer la entrega?',texto:nombre+' va a volver a aparecer como pendiente.',si:'Sí, deshacer',ok:function(){
+            RT.ocupado=true;
+            return EL.rpc('caja_retiro_deshacer',{p_token:S.token,p_fecha:RT.fecha,p_id_usuario:id}).then(function(){delete RT.ret[id];pintarRetiros();})
+            .catch(function(err){aviso(err.message,true);}).then(function(){RT.ocupado=false;});}});
         return;
     }
-    if(p.pago_pendiente&&!confirm('⚠ '+nombre+' tiene el pedido SIN PAGAR en la app. ¿Entregarlo igual?'))return;
+    if(p.pago_pendiente&&!b.hasAttribute('data-ok-pago')){
+        confirmar({titulo:'Pedido SIN PAGAR',texto:nombre+' tiene el pedido sin pagar en la app. ¿Entregarlo igual?',si:'Entregar igual',ok:function(){b.setAttribute('data-ok-pago','1');b.click();}});
+        return;
+    }
     RT.ocupado=true;b.disabled=true;b.textContent='Entregando…';
     var detalle=p.items.map(function(i){return i.nombre;}).join(' + ');
     EL.rpc('caja_retiro_marcar',{p_token:S.token,p_fecha:RT.fecha,p_id_usuario:id,p_nombre:nombre,p_detalle:detalle})

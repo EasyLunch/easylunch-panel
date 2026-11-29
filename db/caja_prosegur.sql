@@ -44,6 +44,7 @@ alter table public.caja_productos add column if not exists img_local text;
 -- stock (lo usan las ventas: db/caja_prosegur_ventas.sql)
 alter table public.caja_productos add column if not exists control_stock boolean not null default false;
 alter table public.caja_productos add column if not exists sobrante boolean not null default false;
+alter table public.caja_productos add column if not exists sobrante_hasta date;   -- último día en que se vende como "plato del día anterior"
 alter table public.caja_productos add column if not exists stock_minimo numeric(12,3) not null default 0;
 
 create table if not exists public.caja_descuentos (
@@ -204,10 +205,24 @@ begin
   -- lo que ya no está habilitado en la app queda fuera de la caja (no se borra: se conserva el historial)
   for p in select * from public.caja_productos
            where local = p_local and origen = 'app' and en_app and not (ref_app = any(refs)) loop
-    -- plato del día que sobró: sigue a la venta (como "de ayer") hasta que se termine el stock
-    if (p.del_dia or p.sobrante) and p.control_stock
-       and coalesce((select sum(cantidad) from public.caja_stock_mov where producto_id = p.id), 0) > 0 then
-      update public.caja_productos set del_dia = false, sobrante = true, actualizado = now() where id = p.id;
+    -- Plato caliente del día hábil anterior: sigue a la venta UN día más (como "de ayer", con descuento opcional
+    -- de hasta 20 % en la caja), salvo que se lleve stock y no quede ninguno. Al día siguiente sale de la caja.
+    if p.del_dia and p.tipo = 'vianda' and (not p.control_stock
+       or coalesce((select sum(cantidad) from public.caja_stock_mov where producto_id = p.id), 0) > 0) then
+      -- se vende hasta el próximo día hábil (si la sincronización corre un sábado o domingo, hasta el lunes)
+      update public.caja_productos set del_dia = false, sobrante = true, actualizado = now(),
+             sobrante_hasta = (select d::date from generate_series((now() at time zone 'America/Argentina/Buenos_Aires')::date,
+                               (now() at time zone 'America/Argentina/Buenos_Aires')::date + 3, interval '1 day') d
+                               where extract(isodow from d) < 6 order by d limit 1)
+      where id = p.id;
+      continue;
+    end if;
+    if p.sobrante and coalesce(p.sobrante_hasta, '2000-01-01') >= (now() at time zone 'America/Argentina/Buenos_Aires')::date then
+      continue;   -- sigue siendo "de ayer" hoy (una sincronización manual del mismo día no lo saca)
+    end if;
+    if p.sobrante then
+      update public.caja_productos set sobrante = false, sobrante_hasta = null, en_app = false, actualizado = now() where id = p.id;
+      sale_dia := sale_dia + 1;
       continue;
     end if;
     if p.del_dia then sale_dia := sale_dia + 1; else quitados := quitados || p.nombre; end if;
