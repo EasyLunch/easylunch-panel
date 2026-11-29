@@ -98,6 +98,18 @@
         .medios{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
         .medio{height:88px;border-radius:16px;border:2px solid #e2e8f0;background:white;font-size:17px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;}
         .medio span{font-size:28px;}
+        .medios{grid-template-columns:repeat(3,1fr)!important;}
+        .tj-pasos{background:#eff6ff;color:#1e3a8a;border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.55;margin:4px 0 12px;text-align:left;}
+        .seg{display:flex;gap:8px;margin-bottom:12px;}
+        .seg button{flex:1;height:52px;border-radius:12px;border:2px solid #e2e8f0;background:white;font-size:16px;font-weight:700;color:#334155;}
+        .seg button.on{border-color:#1d4ed8;background:#eff6ff;color:#1d4ed8;}
+        .posnet{border:2px solid #bfdbfe;background:#f8fbff;border-radius:14px;padding:12px 14px;margin:10px 0;}
+        .posnet h3{margin:0 0 4px;font-size:16px;} .posnet .s{font-size:13px;color:#475569;margin-bottom:8px;line-height:1.4;}
+        .posnet .fila2{display:flex;gap:10px;} .posnet .fila2 .campo{flex:1;margin:0;}
+        .foto-btn{display:flex;align-items:center;justify-content:center;gap:8px;height:52px;border-radius:12px;border:2px dashed #93c5fd;background:white;color:#1d4ed8;font-weight:700;font-size:15px;margin-top:10px;cursor:pointer;}
+        .foto-prev{display:flex;align-items:center;gap:10px;margin-top:10px;} .foto-prev img{width:64px;height:64px;object-fit:cover;border-radius:10px;border:1px solid #e2e8f0;}
+        .foto-prev button{border:0;background:none;color:#b91c1c;font-weight:700;}
+        .sinmov{background:#f1f5f9;border-radius:14px;padding:16px;text-align:center;margin:6px 0 12px;} .sinmov b{display:block;font-size:20px;color:#334155;} .sinmov span{font-size:14px;color:#64748b;}
         .medio:active{background:#f8fafc;}
         .nota{background:#fff7ed;color:#9a3412;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.5;margin-top:16px;display:none;}
         .pie{display:flex;gap:10px;margin-top:18px;}
@@ -284,6 +296,7 @@
             <div class="medios">
                 <button class="medio" data-medio="efectivo" type="button"><span>💵</span>Efectivo</button>
                 <button class="medio" data-medio="qr" type="button"><span>▦</span>QR Mercado Pago</button>
+                <button class="medio" data-medio="tarjeta" type="button"><span>💳</span>Tarjeta (posnet)</button>
             </div>
         </div>
         <div id="mc-ef" style="display:none">
@@ -293,6 +306,14 @@
             <div class="campo"><label for="mc-recibido">¿Con cuánto paga?</label><input id="mc-recibido" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Monto recibido"></div>
             <div class="rapidos" id="mc-rapidos"></div>
             <div class="vuelto" id="mc-vuelto" style="display:none"><span>Vuelto</span><span id="mc-vuelto-n">$0</span></div>
+        </div>
+        <div id="mc-tj" style="display:none">
+            <button class="x" type="button" data-volver aria-label="Volver">‹</button>
+            <h2>Tarjeta (posnet)</h2>
+            <div class="big" id="mc-total-tj">$0</div>
+            <div class="tj-pasos">1. Cargá <b id="mc-tj-monto">$0</b> en el posnet y pasá la tarjeta.<br>2. Tocá <b>Pago aprobado</b> solo cuando el posnet diga <b>APROBADO</b>.</div>
+            <div class="seg" id="mc-tj-tipo" role="radiogroup" aria-label="Tipo de tarjeta"><button type="button" data-t="debito" class="on">Débito</button><button type="button" data-t="credito">Crédito</button></div>
+            <div class="campo"><label for="mc-tj-cupon">N.º de cupón del posnet (opcional)</label><input id="mc-tj-cupon" type="text" inputmode="numeric" maxlength="20" placeholder="Ej.: 0123"></div>
         </div>
         <div id="mc-qr" style="display:none">
             <h2>QR Mercado Pago</h2>
@@ -370,7 +391,8 @@
         <div class="campo"><label for="ma-fondo">Fondo inicial</label><input id="ma-fondo" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"></div>
         <div class="err" id="ma-err"></div>
         <div class="pie"><button type="button" id="ma-salir">Cambiar usuario</button><button class="ok" id="ma-ok" type="button">Abrir caja</button></div>
-        <a class="solo-admin" href="prosegur-precios.html" style="display:none;margin-top:14px;text-align:center;color:#64748b;font-weight:600;text-decoration:none">⚙ Configuración</a>
+        <button type="button" id="ma-sinmov" style="display:block;width:100%;margin-top:14px;border:0;background:none;color:#64748b;font-weight:600;font-size:14px;text-decoration:underline">Hoy no hubo ventas: cerrar el día sin movimientos</button>
+        <a class="solo-admin" href="prosegur-precios.html" style="display:none;margin-top:10px;text-align:center;color:#64748b;font-weight:600;text-decoration:none">⚙ Configuración</a>
     </div>
 </div>
 
@@ -415,6 +437,18 @@
             <button class="x" type="button" data-cerrar aria-label="Cerrar">×</button>
             <h2 id="mz-tit">Cerrar caja</h2>
             <div class="resu" id="mz-resu"></div>
+            <div class="sinmov" id="mz-sinmov" style="display:none"><b>Sin movimientos</b><span>Este turno no tuvo ventas. Igual se cierra y sale el informe.</span></div>
+            <div class="posnet" id="mz-posnet" style="display:none">
+                <h3>💳 Tarjeta: <span id="mz-tj-res"></span></h3>
+                <div class="s">Sacá el <b>cierre del posnet</b> (cierre de lote) y copiá lo que dice el ticket. Sacale una foto así queda guardado.</div>
+                <div class="fila2">
+                    <div class="campo"><label for="mz-pos-total">Total del ticket del posnet</label><input id="mz-pos-total" type="number" inputmode="decimal" min="0" step="0.01" placeholder="$"></div>
+                    <div class="campo"><label for="mz-pos-ops">Cantidad de operaciones</label><input id="mz-pos-ops" type="number" inputmode="numeric" min="0" step="1" placeholder="N.º"></div>
+                </div>
+                <div class="dif-pos" id="mz-pos-dif" style="font-size:14px;font-weight:700;margin-top:8px"></div>
+                <label class="foto-btn" id="mz-foto-btn">📷 Sacar foto del ticket del posnet<input id="mz-foto" type="file" accept="image/*" capture="environment" hidden></label>
+                <div class="foto-prev" id="mz-foto-prev" style="display:none"><img id="mz-foto-img" alt="Foto del ticket del posnet"><span style="flex:1;font-size:14px;color:#15803d;font-weight:700">Foto lista</span><button type="button" id="mz-foto-quitar">Quitar</button></div>
+            </div>
             <div class="campo"><label for="mz-contado">Contá el efectivo de la caja y escribí el total</label><input id="mz-contado" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Efectivo contado"></div>
             <div class="campo"><label for="mz-notas">Notas (opcional)</label><textarea id="mz-notas" maxlength="500" placeholder="Algo que tenga que saber el encargado"></textarea></div>
             <div class="err" id="mz-err"></div>
@@ -565,8 +599,9 @@ $('cerrar-hoja').onclick=function(){$('ticket').classList.remove('abierto');};
 // ─── cobro ───
 var C={medio:null,clientId:null,ocupado:false};
 function uuid(){try{return crypto.randomUUID();}catch(e){return Date.now().toString(36)+Math.random().toString(36).slice(2);}}
-function pasoCobro(id){['mc-paso1','mc-ef','mc-qr','mc-listo'].forEach(function(x){$(x).style.display=x===id?'':'none';});
-    $('mc-pie').style.display=id==='mc-ef'||(id==='mc-qr'&&QR.manual)?'flex':'none';
+function pasoCobro(id){['mc-paso1','mc-ef','mc-tj','mc-qr','mc-listo'].forEach(function(x){$(x).style.display=x===id?'':'none';});
+    $('mc-pie').style.display=id==='mc-ef'||id==='mc-tj'||(id==='mc-qr'&&QR.manual)?'flex':'none';
+    $('mc-confirmar').textContent=id==='mc-tj'?'✓ Pago aprobado':'Confirmar cobro';
     $('mc-pie-qr').style.display=id==='mc-qr'&&!QR.manual?'flex':'none';
     $('mc-pie-listo').style.display=id==='mc-listo'?'flex':'none';
     if(id!=='mc-qr')$('mc-qr-manual-w').style.display='none';}
@@ -587,10 +622,15 @@ $('cobrar').onclick=abrirCobro;$('cobrar2').onclick=abrirCobro;
         billetes.forEach(function(x){var r=Math.ceil(c.total/x)*x;if(r>c.total&&opciones.indexOf(r)===-1&&opciones.length<5)opciones.push(r);});
         $('mc-rapidos').innerHTML=opciones.map(function(v,i){return '<button type="button" data-v="'+v+'">'+(i===0?'Justo':plata(v))+'</button>';}).join('');
         pasoCobro('mc-ef');setTimeout(function(){$('mc-recibido').focus();},50);
+    }else if(C.medio==='tarjeta'){
+        $('mc-total-tj').textContent=plata(c.total);$('mc-tj-monto').textContent=plata(c.total);$('mc-tj-cupon').value='';
+        C.tipoTj='debito';[].forEach.call($('mc-tj-tipo').children,function(x){x.classList.toggle('on',x.getAttribute('data-t')==='debito');});
+        pasoCobro('mc-tj');
     }else{
         if(c.total<15){errCobro('Mercado Pago no acepta cobros con QR de menos de $15. Cobralo en efectivo.');return;}
         $('mc-total-qr').textContent=plata(c.total);QR.manual=false;pasoCobro('mc-qr');iniciarQR();}
 };});
+$('mc-tj-tipo').addEventListener('click',function(e){var b=e.target.closest('button[data-t]');if(!b)return;C.tipoTj=b.getAttribute('data-t');[].forEach.call(this.children,function(x){x.classList.toggle('on',x===b);});});
 $('mc-rapidos').addEventListener('click',function(e){var b=e.target.closest('button[data-v]');if(!b)return;$('mc-recibido').value=b.getAttribute('data-v');calcVuelto();});
 $('mc-recibido').addEventListener('input',calcVuelto);
 function calcVuelto(){
@@ -693,12 +733,13 @@ $('mc-confirmar').onclick=function(){
     }
     C.ocupado=true;$('mc-confirmar').disabled=true;$('mc-confirmar').textContent='Registrando…';errCobro('');
     EL.rpc('caja_venta_registrar',{p_token:S.token,p_items:S.ticket.map(function(x){return {id:x.id,cant:x.cant};}),p_medio:C.medio,
-        p_total_esperado:c.total,p_recibido:recibido,p_client_id:C.clientId})
+        p_total_esperado:c.total,p_recibido:recibido,p_client_id:C.clientId,
+        p_detalle:C.medio==='tarjeta'?{tipo:C.tipoTj||'debito',cupon:$('mc-tj-cupon').value.trim()}:null})
     .then(function(v){
         S.ticket=[];guardarTicket();pintarTicket();pintarGrid();
         $('mc-listo-t').textContent='Venta #'+v.id+' registrada';
         $('mc-listo-vuelto').textContent=v.vuelto!=null&&Number(v.vuelto)>0?'Vuelto '+plata(v.vuelto):'';
-        $('mc-listo-sub').textContent=(C.medio==='efectivo'?'Efectivo':'QR Mercado Pago')+' · '+plata(v.total);
+        $('mc-listo-sub').textContent=(C.medio==='efectivo'?'Efectivo':C.medio==='tarjeta'?'Tarjeta de '+(C.tipoTj==='credito'?'crédito':'débito'):'QR Mercado Pago')+' · '+plata(v.total);
         pasoCobro('mc-listo');C.clientId=null;
         refrescarTurno();
     })
@@ -707,7 +748,7 @@ $('mc-confirmar').onclick=function(){
         if(/precios cambiaron|ya no está disponible|no tiene precio/.test(err.message)){cargar(false).catch(function(){});C.clientId=uuid();}
         if(/caja está cerrada/.test(err.message)){refrescarTurno();}
     })
-    .then(function(){C.ocupado=false;$('mc-confirmar').disabled=false;$('mc-confirmar').textContent='Confirmar cobro';});
+    .then(function(){C.ocupado=false;$('mc-confirmar').disabled=false;$('mc-confirmar').textContent=C.medio==='tarjeta'?'✓ Pago aprobado':'Confirmar cobro';});
 };
 $('mc-nueva').onclick=function(){$('m-cobro').style.display='none';$('ticket').classList.remove('abierto');};
 
@@ -745,6 +786,7 @@ $('mm-ok').onclick=function(){
 };
 // ventas del turno
 var MEDIO_TXT={efectivo:'Efectivo',qr:'QR',tarjeta:'Tarjeta',otro:'Otro'};
+function medioTxt(v){return v.medio==='tarjeta'&&v.medio_detalle&&v.medio_detalle.tipo&&v.medio_detalle.tipo!=='sin dato'?'Tarjeta '+(v.medio_detalle.tipo==='credito'?'crédito':'débito'):(MEDIO_TXT[v.medio]||v.medio);}
 function horaDe(iso){var d=new Date(iso);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
 $('btn-ventas').onclick=function(){if(!S.turno){abrirCaja();return;}$('m-ventas').style.display='flex';cargarVentas();};
 function cargarVentas(){
@@ -755,7 +797,7 @@ function cargarVentas(){
         if(!l.length){$('mv-lista').innerHTML='<div class="t-vacio">Todavía no hay ventas en este turno.</div>';return;}
         $('mv-lista').innerHTML=l.map(function(v){
             var it=(v.items||[]).map(function(i){return i.cantidad+'× '+esc(i.nombre);}).join(' · ');
-            return '<div class="v'+(v.estado==='anulada'?' anul':'')+'"><div class="a"><span>#'+v.id+' · '+horaDe(v.fecha)+' · '+esc(MEDIO_TXT[v.medio]||v.medio)+'</span><span>'+plata(v.total)+'</span></div>'+
+            return '<div class="v'+(v.estado==='anulada'?' anul':'')+'"><div class="a"><span>#'+v.id+' · '+horaDe(v.fecha)+' · '+esc(medioTxt(v))+'</span><span>'+plata(v.total)+'</span></div>'+
                 '<div class="b">'+it+(v.estado==='anulada'?'<br><b style="color:#b91c1c">Anulada por '+esc(v.anulada_por)+': '+esc(v.anulada_motivo)+'</b>':'')+'</div>'+
                 (v.estado==='pagada'&&S.yo&&S.yo.encargado?'<button type="button" data-anular="'+v.id+'">Anular</button>':'')+'</div>';
         }).join('');
@@ -779,31 +821,67 @@ $('btn-cerrar').onclick=function(){
         var r=S.turno;if(!r)return;
         var med=r.por_medio||{},f=function(a,b,cls){return '<div class="f'+(cls?' '+cls:'')+'"><span>'+a+'</span><span>'+b+'</span></div>';};
         $('mz-resu').innerHTML=f('Abrió',esc(r.abierto_por)+' · '+horaDe(r.abierto))+f('Tickets',r.tickets)+
-            Object.keys(med).map(function(m){return f(esc(MEDIO_TXT[m]||m),plata(med[m].total));}).join('')+f('Total vendido',plata(r.total),'b');
-        $('mz-contado').value='';$('mz-notas').value='';$('mz-err').style.display='none';
+            Object.keys(med).map(function(m){return f(esc(MEDIO_TXT[m]||m)+(m==='tarjeta'?' ('+med[m].tickets+')':''),plata(med[m].total));}).join('')+f('Total vendido',plata(r.total),'b');
+        $('mz-sinmov').style.display=r.sin_movimientos?'':'none';
+        CIERRE.tj=Number(r.tarjeta_tickets)||0;CIERRE.tjTotal=Number(r.tarjeta_total)||0;CIERRE.foto=null;
+        $('mz-posnet').style.display=CIERRE.tj?'':'none';
+        $('mz-tj-res').textContent=CIERRE.tj+' cobro'+(CIERRE.tj===1?'':'s')+' por '+plata(CIERRE.tjTotal);
+        $('mz-pos-total').value='';$('mz-pos-ops').value='';$('mz-pos-dif').textContent='';$('mz-foto').value='';$('mz-foto-prev').style.display='none';$('mz-foto-btn').style.display='';
+        $('mz-contado').value=r.sin_movimientos?String(Number(r.fondo_inicial)||0):'';$('mz-notas').value='';$('mz-err').style.display='none';
         $('mz-paso1').style.display='';$('mz-paso2').style.display='none';$('m-cierre').style.display='flex';
         setTimeout(function(){$('mz-contado').focus();},50);
     }).catch(function(err){aviso(err.message,true);});
 };
-var CIERRE={turno:null};
+var CIERRE={turno:null,tj:0,tjTotal:0,foto:null};
+function difPosnet(){
+    var v=$('mz-pos-total').value,o=$('mz-pos-ops').value,el=$('mz-pos-dif');
+    if(v===''){el.textContent='';return;}
+    var d=Math.round((Number(String(v).replace(',','.'))-CIERRE.tjTotal)*100)/100,msg=[];
+    msg.push(d===0?'✓ El total coincide con la caja':'⚠ El posnet tiene '+plata(Math.abs(d))+(d>0?' más':' menos')+' que lo cobrado con tarjeta en la caja');
+    if(o!==''&&Number(o)!==CIERRE.tj)msg.push('⚠ La caja tiene '+CIERRE.tj+' cobro'+(CIERRE.tj===1?'':'s')+' con tarjeta y el posnet '+o+' operaciones');
+    el.innerHTML=msg.map(esc).join('<br>');el.style.color=d===0&&(o===''||Number(o)===CIERRE.tj)?'#15803d':'#b45309';
+}
+$('mz-pos-total').addEventListener('input',difPosnet);$('mz-pos-ops').addEventListener('input',difPosnet);
+// foto del ticket del posnet: se achica a 1200 px de lado (JPEG) antes de guardarla
+$('mz-foto').addEventListener('change',function(){
+    var f=this.files&&this.files[0];if(!f)return;
+    var rd=new FileReader();rd.onload=function(){var im=new Image();im.onload=function(){
+        var max=1200,w=im.width,h=im.height,k=Math.min(1,max/Math.max(w,h)),cv=document.createElement('canvas');
+        cv.width=Math.round(w*k);cv.height=Math.round(h*k);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);
+        var q=0.75,url=cv.toDataURL('image/jpeg',q);while(url.length>650000&&q>0.35){q-=0.1;url=cv.toDataURL('image/jpeg',q);}
+        CIERRE.foto=url;$('mz-foto-img').src=url;$('mz-foto-prev').style.display='flex';$('mz-foto-btn').style.display='none';
+    };im.src=rd.result;};rd.readAsDataURL(f);
+});
+$('mz-foto-quitar').onclick=function(){CIERRE.foto=null;$('mz-foto').value='';$('mz-foto-prev').style.display='none';$('mz-foto-btn').style.display='';};
 $('mz-ok').onclick=function(){
     if($('mz-contado').value===''){$('mz-err').textContent='Contá el efectivo y escribí el total (si no hay, poné 0).';$('mz-err').style.display='block';return;}
     var v=Number(String($('mz-contado').value).replace(',','.'));
     if(!(v>=0)){$('mz-err').textContent='Revisá el monto.';$('mz-err').style.display='block';return;}
-    if(!confirm('¿Cerrar la caja? Después de cerrar no se pueden agregar ventas a este turno.'))return;
+    var pt=null,po=null;
+    if(CIERRE.tj){
+        if($('mz-pos-total').value===''){$('mz-err').textContent='Hubo cobros con tarjeta: escribí el total que dice el ticket de cierre del posnet.';$('mz-err').style.display='block';$('mz-pos-total').focus();return;}
+        pt=Number(String($('mz-pos-total').value).replace(',','.'));po=$('mz-pos-ops').value===''?null:parseInt($('mz-pos-ops').value,10);
+        if(!(pt>=0)){$('mz-err').textContent='Revisá el total del posnet.';$('mz-err').style.display='block';return;}
+    }
+    confirmar({titulo:'¿Cerrar la caja?',texto:'Después de cerrar no se pueden agregar ventas a este turno.'+(CIERRE.tj&&!CIERRE.foto?' Todavía no sacaste la foto del ticket del posnet.':''),si:'Sí, cerrar',ico:'🔒',ok:function(){return cerrarTurno(v,pt,po);}});
+};
+function cerrarTurno(v,pt,po){
     $('mz-ok').disabled=true;
-    EL.rpc('caja_turno_cerrar',{p_token:S.token,p_efectivo_contado:v,p_notas:$('mz-notas').value.trim()})
+    return EL.rpc('caja_turno_cerrar',{p_token:S.token,p_efectivo_contado:v,p_notas:$('mz-notas').value.trim(),p_posnet_total:pt,p_posnet_ops:po,p_posnet_foto:CIERRE.foto})
     .then(function(res){
         S.turno=null;CIERRE.turno=res.turno;var r=res.resumen,d=Number(r.diferencia);
         var f=function(a,b,cls,st){return '<div class="f'+(cls?' '+cls:'')+'"'+(st?' style="'+st+'"':'')+'><span>'+a+'</span><span>'+b+'</span></div>';};
-        $('mz-final').innerHTML=f('Total vendido',plata(r.total))+f('Efectivo esperado',plata(r.efectivo_esperado))+f('Efectivo contado',plata(r.efectivo_contado))+
-            f('Diferencia',d===0?'Sin diferencia':(d>0?'Sobran ':'Faltan ')+plata(Math.abs(d)),'b',d===0?'color:#15803d':'color:#b91c1c');
+        var pd=r.posnet_diferencia==null?null:Number(r.posnet_diferencia);
+        $('mz-final').innerHTML=(r.sin_movimientos?'<div class="sinmov"><b>Sin movimientos</b><span>No hubo ventas en este turno.</span></div>':'')+
+            f('Total vendido',plata(r.total))+f('Efectivo esperado',plata(r.efectivo_esperado))+f('Efectivo contado',plata(r.efectivo_contado))+
+            f('Diferencia',d===0?'Sin diferencia':(d>0?'Sobran ':'Faltan ')+plata(Math.abs(d)),'b',d===0?'color:#15803d':'color:#b91c1c')+
+            (pd==null?'':f('Tarjeta: caja vs. posnet',pd===0?'Coincide':(pd>0?'Posnet +':'Posnet −')+plata(Math.abs(pd)),'b',pd===0?'color:#15803d':'color:#b91c1c'));
         $('mz-paso1').style.display='none';$('mz-paso2').style.display='';
         enviarInforme();
     })
     .catch(function(err){$('mz-err').textContent=err.message;$('mz-err').style.display='block';})
     .then(function(){$('mz-ok').disabled=false;});
-};
+}
 function enviarInforme(){
     var m=$('mz-mail');m.style.display='block';m.style.background='#f8fafc';m.style.color='#334155';m.textContent='Enviando el informe por mail…';
     $('mz-reintentar').style.display='none';
@@ -912,6 +990,16 @@ $('btn-salir').onclick=function(){
     $('m-salir').style.display='flex';
 };
 $('ma-salir').onclick=function(){$('btn-salir').onclick();};
+// Día sin ventas (la caja no se abrió): queda registrado y sale el informe "Sin movimientos"
+$('ma-sinmov').onclick=function(){
+    confirmar({titulo:'¿Cerrar el día sin movimientos?',texto:'Queda registrado que hoy no hubo ventas y se manda el informe de cierre diciendo "Sin movimientos".',si:'Sí, cerrar el día',ico:'📭',
+        ok:function(){return EL.rpc('caja_dia_sin_movimientos',{p_token:S.token,p_notas:''}).then(function(res){
+            CIERRE.turno=res.turno;$('m-abrir').style.display='none';
+            $('mz-final').innerHTML='<div class="sinmov"><b>Sin movimientos</b><span>Quedó registrado el día sin ventas.</span></div>';
+            $('mz-paso1').style.display='none';$('mz-paso2').style.display='';$('m-cierre').style.display='flex';
+            enviarInforme();
+        }).catch(function(err){aviso(err.message,true);throw err;});}});
+};
 $('ms-ok').onclick=function(){
     this.disabled=true;
     var t=S.token;

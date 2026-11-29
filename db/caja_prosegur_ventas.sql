@@ -42,6 +42,11 @@ create table if not exists public.caja_turnos (
 );
 -- una sola caja abierta por local
 create unique index if not exists caja_turnos_un_abierto on public.caja_turnos (local) where cerrado is null;
+-- tarjeta (posnet): lo que dice el ticket de cierre del posnet y su foto (data URL de una imagen reducida)
+alter table public.caja_turnos add column if not exists posnet_total numeric(12,2);
+alter table public.caja_turnos add column if not exists posnet_ops int;
+alter table public.caja_turnos add column if not exists posnet_foto text;
+alter table public.caja_turnos add column if not exists sin_movimientos boolean not null default false;
 
 create table if not exists public.caja_ventas (
   id           bigint generated always as identity primary key,
@@ -60,6 +65,8 @@ create table if not exists public.caja_ventas (
   anulada_fecha timestamptz,
   anulada_motivo text
 );
+-- tarjeta: {tipo: 'debito'|'credito', cupon: '…'} (lo carga el cajero cuando el posnet aprueba el pago)
+alter table public.caja_ventas add column if not exists medio_detalle jsonb;
 create index if not exists caja_ventas_turno on public.caja_ventas (turno_id);
 alter table public.caja_ventas add column if not exists mp_order_id text;
 
@@ -202,6 +209,16 @@ begin
                     group by i.descuento_nombre) x), '[]'),
     'movimientos', coalesce((select jsonb_agg(jsonb_build_object('fecha', fecha, 'tipo', tipo, 'monto', monto, 'motivo', motivo, 'usuario', usuario) order by fecha)
                    from public.caja_movimientos where turno_id = t.id), '[]'),
+    'tarjeta_tipos', coalesce((select jsonb_object_agg(tp, jsonb_build_object('tickets', n, 'total', tot)) from
+                   (select coalesce(medio_detalle->>'tipo', 'sin dato') tp, count(*) n, sum(total) tot from public.caja_ventas
+                    where turno_id = t.id and estado = 'pagada' and medio = 'tarjeta' group by 1) x), '{}'),
+    'tarjeta_total', (select coalesce(sum(total), 0) from public.caja_ventas where turno_id = t.id and estado = 'pagada' and medio = 'tarjeta'),
+    'tarjeta_tickets', (select count(*) from public.caja_ventas where turno_id = t.id and estado = 'pagada' and medio = 'tarjeta'),
+    'posnet_total', t.posnet_total, 'posnet_ops', t.posnet_ops, 'posnet_foto', t.posnet_foto is not null,
+    'posnet_diferencia', case when t.posnet_total is null then null else t.posnet_total -
+                   (select coalesce(sum(total), 0) from public.caja_ventas where turno_id = t.id and estado = 'pagada' and medio = 'tarjeta') end,
+    'sin_movimientos', t.sin_movimientos or (not exists (select 1 from public.caja_ventas where turno_id = t.id)
+                   and not exists (select 1 from public.caja_movimientos where turno_id = t.id)),
     'ventas_efectivo', v_ef, 'ingresos', v_ing, 'egresos', v_egr,
     'efectivo_esperado', t.fondo_inicial + v_ef + v_ing - v_egr,
     'efectivo_contado', t.efectivo_contado,
@@ -260,19 +277,55 @@ begin
   return json_build_object('abierto', true, 'resumen', public.caja__resumen(t.id));
 end $$;
 
-create or replace function public.caja_turno_cerrar(p_token text, p_efectivo_contado numeric, p_notas text default '')
+drop function if exists public.caja_turno_cerrar(text, numeric, text);
+create or replace function public.caja_turno_cerrar(p_token text, p_efectivo_contado numeric, p_notas text default '',
+  p_posnet_total numeric default null, p_posnet_ops int default null, p_posnet_foto text default null)
 returns json language plpgsql security definer set search_path = public as $$
-declare u public.panel_usuarios; t public.caja_turnos; r jsonb;
+declare u public.panel_usuarios; t public.caja_turnos; r jsonb; v_tarj int;
 begin
   u := public.caja__permiso(p_token, 'ver');
   t := public.caja__turno_abierto('prosegur');
   if t.id is null then raise exception 'La caja ya está cerrada.'; end if;
   if p_efectivo_contado is null or p_efectivo_contado < 0 then raise exception 'Contá el efectivo de la caja y escribí el total.'; end if;
+  select count(*) into v_tarj from public.caja_ventas where turno_id = t.id and estado = 'pagada' and medio = 'tarjeta';
+  if v_tarj > 0 and (p_posnet_total is null or p_posnet_total < 0) then
+    raise exception 'Hubo cobros con tarjeta: sacá el cierre del posnet y escribí el total que dice el ticket.';
+  end if;
+  if p_posnet_foto is not null and (p_posnet_foto !~ '^data:image/(jpeg|png|webp);base64,' or length(p_posnet_foto) > 700000) then
+    raise exception 'La foto del ticket del posnet no es válida o es muy grande.';
+  end if;
   update public.caja_turnos set cerrado = now(), cerrado_por = public.caja__quien(u), efectivo_contado = p_efectivo_contado,
-         notas = coalesce(trim(p_notas), '') where id = t.id;
+         notas = coalesce(trim(p_notas), ''), posnet_total = p_posnet_total, posnet_ops = p_posnet_ops, posnet_foto = p_posnet_foto
+  where id = t.id;
   r := public.caja__resumen(t.id) || jsonb_build_object('stock_bajo', public.caja__stock_bajo('prosegur'));
   update public.caja_turnos set resumen = r where id = t.id;
   return json_build_object('turno', t.id, 'resumen', r);
+end $$;
+
+-- Día sin movimientos: la caja no se abrió. Deja registrado el día (turno abierto y cerrado en el acto, sin ventas)
+-- para que salga el informe "Sin movimientos".
+create or replace function public.caja_dia_sin_movimientos(p_token text, p_notas text default '')
+returns json language plpgsql security definer set search_path = public as $$
+declare u public.panel_usuarios; v_id bigint; r jsonb;
+begin
+  u := public.caja__permiso(p_token, 'ver');
+  if (public.caja__turno_abierto('prosegur')).id is not null then
+    raise exception 'La caja está abierta: cerrala con "Cerrar caja".';
+  end if;
+  insert into public.caja_turnos(local, abierto, abierto_por, fondo_inicial, cerrado, cerrado_por, efectivo_contado, notas, sin_movimientos)
+  values ('prosegur', now(), public.caja__quien(u), 0, now(), public.caja__quien(u), 0, coalesce(trim(p_notas), ''), true)
+  returning id into v_id;
+  r := public.caja__resumen(v_id) || jsonb_build_object('stock_bajo', public.caja__stock_bajo('prosegur'));
+  update public.caja_turnos set resumen = r where id = v_id;
+  return json_build_object('turno', v_id, 'resumen', r);
+end $$;
+
+-- Foto del ticket del posnet de un cierre (para verla en el panel)
+create or replace function public.caja_turno_foto_posnet(p_token text, p_turno bigint)
+returns text language plpgsql stable security definer set search_path = public as $$
+begin
+  perform public.caja__permiso(p_token, 'encargado');
+  return (select posnet_foto from public.caja_turnos where id = p_turno and local = 'prosegur');
 end $$;
 
 -- Resumen de un turno (para el mail o para verlo de nuevo)
@@ -364,8 +417,10 @@ begin
 end $$;
 
 -- p_items: [{id, cant}] · p_medio: efectivo | qr | tarjeta | otro
+drop function if exists public.caja_venta_registrar(text, jsonb, text, numeric, numeric, text);
+-- p_detalle (tarjeta): {tipo: 'debito'|'credito', cupon: '…'}
 create or replace function public.caja_venta_registrar(p_token text, p_items jsonb, p_medio text, p_total_esperado numeric,
-                                                       p_recibido numeric default null, p_client_id text default null)
+                                                       p_recibido numeric default null, p_client_id text default null, p_detalle jsonb default null)
 returns json language plpgsql security definer set search_path = public as $$
 declare u public.panel_usuarios; t public.caja_turnos; c jsonb; v_tot numeric; v_id bigint; ya public.caja_ventas;
 begin
@@ -385,6 +440,11 @@ begin
   end if;
   if p_medio = 'efectivo' and p_recibido is not null and p_recibido < v_tot then raise exception 'El efectivo recibido es menor que el total.'; end if;
   v_id := public.caja__insertar_venta(t.id, public.caja__quien(u), p_medio, c, p_recibido, p_client_id);
+  if p_medio = 'tarjeta' then
+    update public.caja_ventas set medio_detalle = jsonb_build_object(
+      'tipo', case when p_detalle->>'tipo' in ('debito','credito') then p_detalle->>'tipo' else 'sin dato' end,
+      'cupon', left(coalesce(trim(p_detalle->>'cupon'), ''), 30)) where id = v_id;
+  end if;
   return json_build_object('id', v_id, 'total', v_tot, 'vuelto', case when p_medio = 'efectivo' and p_recibido is not null then p_recibido - v_tot else null end);
 end $$;
 
@@ -399,7 +459,7 @@ begin
     raise exception 'Tu usuario no tiene permiso para ver ese turno.';
   end if;
   if v_t is null then return '[]'; end if;
-  return coalesce((select json_agg(json_build_object('id', v.id, 'fecha', v.fecha, 'usuario', v.usuario, 'medio', v.medio, 'estado', v.estado,
+  return coalesce((select json_agg(json_build_object('id', v.id, 'fecha', v.fecha, 'usuario', v.usuario, 'medio', v.medio, 'medio_detalle', v.medio_detalle, 'estado', v.estado,
                      'total', v.total, 'descuento', v.descuento, 'anulada_motivo', v.anulada_motivo, 'anulada_por', v.anulada_por,
                      'items', (select json_agg(json_build_object('nombre', i.nombre, 'cantidad', i.cantidad, 'precio_unit', i.precio_unit, 'total', i.total,
                                 'descuento_nombre', i.descuento_nombre) order by i.id) from public.caja_venta_items i where i.venta_id = v.id)) order by v.fecha desc)
@@ -616,11 +676,13 @@ revoke all on function public.caja__insertar_venta(bigint, text, text, jsonb, nu
 grant execute on function public.caja_turno_estado(text) to anon, authenticated;
 grant execute on function public.caja_turno_abrir(text, numeric) to anon, authenticated;
 grant execute on function public.caja_movimiento(text, text, numeric, text) to anon, authenticated;
-grant execute on function public.caja_turno_cerrar(text, numeric, text) to anon, authenticated;
+grant execute on function public.caja_turno_cerrar(text, numeric, text, numeric, int, text) to anon, authenticated;
+grant execute on function public.caja_dia_sin_movimientos(text, text) to anon, authenticated;
+grant execute on function public.caja_turno_foto_posnet(text, bigint) to anon, authenticated;
 grant execute on function public.caja_turno_resumen(text, bigint) to anon, authenticated;
 grant execute on function public.caja_turno_mail_registrar(text, bigint, text, text[]) to anon, authenticated;
 grant execute on function public.caja_turnos_listar(text, int) to anon, authenticated;
-grant execute on function public.caja_venta_registrar(text, jsonb, text, numeric, numeric, text) to anon, authenticated;
+grant execute on function public.caja_venta_registrar(text, jsonb, text, numeric, numeric, text, jsonb) to anon, authenticated;
 grant execute on function public.caja_ventas_turno(text, bigint) to anon, authenticated;
 grant execute on function public.caja_venta_anular(text, bigint, text) to anon, authenticated;
 grant execute on function public.caja_config_leer(text) to anon, authenticated;

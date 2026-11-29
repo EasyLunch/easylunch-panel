@@ -993,15 +993,25 @@ function pintarCierres(){
     $('lista-cierres').innerHTML='<div class="fila-h cab" style="grid-template-columns:150px minmax(140px,1fr) 80px 110px 140px minmax(150px,1fr) 190px"><div>Cierre</div><div>Abrió / cerró</div><div>Tickets</div><div>Total</div><div>Diferencia</div><div>Mail</div><div></div></div>'+
         l.map(function(t){
             var r=t.resumen||{},d=r.diferencia==null?null:Number(r.diferencia);
-            var dif=d==null?'—':d===0?'<span style="color:#15803d;font-weight:700">OK</span>':'<span style="color:'+(d>0?'#1d4ed8':'#b91c1c')+';font-weight:700">'+(d>0?'Sobran ':'Faltan ')+plata(Math.abs(d))+'</span>';
+            var pd=r.posnet_diferencia==null?null:Number(r.posnet_diferencia);
+            var dif=r.sin_movimientos?'<span class="muted">Sin movimientos</span>':d==null?'—':d===0?'<span style="color:#15803d;font-weight:700">OK</span>':'<span style="color:'+(d>0?'#1d4ed8':'#b91c1c')+';font-weight:700">'+(d>0?'Sobran ':'Faltan ')+plata(Math.abs(d))+'</span>';
+            if(pd!=null)dif+='<div style="font-size:12px;margin-top:2px;color:'+(pd===0?'#15803d':'#b91c1c')+'">Posnet: '+(pd===0?'coincide':(pd>0?'+':'−')+plata(Math.abs(pd)))+'</div>';
             var mail=!t.mail_estado?'<span class="muted">No enviado</span>':t.mail_estado==='enviado'?'<span class="chip dia">Enviado</span> <span class="muted" style="font-size:11px">'+esc((t.mail_destinos||[]).join(', '))+'</span>':'<span class="chip warn">'+esc(t.mail_estado.slice(0,60))+'</span>';
             return '<div class="fila-h" style="grid-template-columns:150px minmax(140px,1fr) 80px 110px 140px minmax(150px,1fr) 190px;align-items:center"><div>'+esc(fechaHora(t.cerrado))+'</div><div>'+esc(t.abierto_por)+' / '+esc(t.cerrado_por)+'</div><div>'+esc(r.tickets)+'</div><div><b>'+plata(r.total)+'</b></div><div>'+dif+'</div><div>'+mail+'</div>'+
-                '<div class="acciones"><button class="btn chico" data-ci="ver" data-id="'+t.id+'" type="button">Ver informe</button><button class="btn chico" data-ci="mail" data-id="'+t.id+'" type="button">Reenviar</button></div></div>';
+                '<div class="acciones"><button class="btn chico" data-ci="ver" data-id="'+t.id+'" type="button">Ver informe</button>'+(r.posnet_foto?'<button class="btn chico" data-ci="foto" data-id="'+t.id+'" type="button">📷 Posnet</button>':'')+'<button class="btn chico" data-ci="mail" data-id="'+t.id+'" type="button">Reenviar</button></div></div>';
         }).join('');
 }
 $('lista-cierres').addEventListener('click',function(e){
     var b=e.target.closest('[data-ci]');if(!b)return;
     var t=CI.lista.filter(function(x){return String(x.id)===b.getAttribute('data-id');})[0];if(!t)return;
+    if(b.getAttribute('data-ci')==='foto'){
+        rpc('caja_turno_foto_posnet',{p_token:S.token,p_turno:t.id}).then(function(url){
+            if(!url){aviso('aviso','Ese cierre no tiene foto.');return;}
+            $('mi-cuerpo').innerHTML='<div style="font-weight:700;margin-bottom:8px">Ticket de cierre del posnet · '+esc(fechaHora(t.cerrado))+'</div><img src="'+esc(url)+'" alt="Ticket de cierre del posnet" style="max-width:100%;border-radius:10px;border:1px solid #e5e7eb">';
+            $('m-inf').style.display='flex';
+        }).catch(function(err){aviso('aviso',err.message);});
+        return;
+    }
     if(b.getAttribute('data-ci')==='ver'){
         import('/prosegur-informe.js').then(function(m){$('mi-cuerpo').innerHTML=m.informeHTML(t.resumen);$('m-inf').style.display='flex';})
         .catch(function(err){aviso('aviso','No se pudo mostrar el informe: '+err.message);});

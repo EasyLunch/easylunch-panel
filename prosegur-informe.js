@@ -13,14 +13,18 @@ const plata = n => {
 const fecha = iso => iso ? new Date(iso).toLocaleDateString('es-AR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''
 const hora = iso => iso ? new Date(iso).toLocaleTimeString('es-AR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }) : ''
 const mayus = t => t ? t.charAt(0).toUpperCase() + t.slice(1) : t
-const MEDIOS = { efectivo: 'Efectivo', qr: 'QR Mercado Pago', tarjeta: 'Tarjeta', otro: 'Otro' }
+const MEDIOS = { efectivo: 'Efectivo', qr: 'QR Mercado Pago', tarjeta: 'Tarjeta (posnet)', otro: 'Otro' }
+const TIPOS_TARJ = { debito: 'Débito', credito: 'Crédito', 'sin dato': 'Sin dato' }
+const URL_PANEL = 'https://easylunch-panel.vercel.app/prosegur-precios.html'
 const num = n => (Math.round(Number(n || 0) * 1000) / 1000).toLocaleString('es-AR')
 
 export function asuntoInforme(r) {
   const d = r.cerrado || r.abierto
   const f = d ? new Date(d).toLocaleDateString('es-AR', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric' }) : ''
   const dif = r.diferencia == null ? '' : Number(r.diferencia) === 0 ? ' · caja OK' : ' · diferencia ' + plata(r.diferencia)
-  return `Cierre de caja Local Prosegur ${f} · ${plata(r.total)} en ${r.tickets} ticket${r.tickets === 1 ? '' : 's'}${dif}`
+  if (r.sin_movimientos) return `Cierre de caja Local Prosegur ${f} · Sin movimientos`
+  const pos = r.posnet_diferencia == null || Number(r.posnet_diferencia) === 0 ? '' : ' · posnet no coincide (' + plata(r.posnet_diferencia) + ')'
+  return `Cierre de caja Local Prosegur ${f} · ${plata(r.total)} en ${r.tickets} ticket${r.tickets === 1 ? '' : 's'}${dif}${pos}`
 }
 
 export function informeHTML(r) {
@@ -42,6 +46,13 @@ export function informeHTML(r) {
   h += `<div style="font-size:21px;font-weight:800;margin-top:2px;">Cierre de caja</div><div style="font-size:13px;color:#cbd5e1;margin-top:4px;">${esc(mayus(fecha(r.abierto)))}</div></div>`
   h += `<div style="border:1px solid #e2e8f0;border-top:0;border-radius:0 0 14px 14px;padding:18px 22px;">`
   h += `<div style="font-size:13px;color:#475569;">Abrió <b>${esc(r.abierto_por)}</b> a las ${hora(r.abierto)}${r.cerrado ? ` · cerró <b>${esc(r.cerrado_por)}</b> a las ${hora(r.cerrado)}` : ' · <b>caja abierta</b>'}</div>`
+  if (r.sin_movimientos) {
+    h += `<div style="margin-top:16px;padding:22px;border-radius:12px;background:#f1f5f9;text-align:center;"><div style="font-size:24px;font-weight:800;color:#334155;">Sin movimientos</div>` +
+      `<div style="font-size:14px;color:#64748b;margin-top:6px;">Este día no hubo ventas ni movimientos de efectivo en el local.</div></div>`
+    if (r.notas) h += `<div style="margin-top:10px;font-size:13px;background:#f8fafc;border-radius:8px;padding:10px 12px;"><b>Notas del cierre:</b> ${esc(r.notas)}</div>`
+    h += `<div style="margin-top:26px;font-size:12px;color:#94a3b8;">Informe automático del panel de Easy Lunch · Turno #${esc(r.turno)}</div></div></div>`
+    return h
+  }
   h += `<table role="presentation" cellspacing="8" cellpadding="0" style="width:100%;margin:14px -8px 0;"><tr>${kpi('Vendido', plata(r.total), r.descuentos > 0 ? 'Descuentos: ' + plata(r.descuentos) : '')}${kpi('Tickets', r.tickets, 'Promedio ' + plata(Math.round(ticketProm)))}${kpi('Productos', num(r.unidades), '')}</tr></table>`
 
   h += `<h2 style="${h2}">Por medio de pago</h2>`
@@ -59,6 +70,21 @@ export function informeHTML(r) {
   ].map(([a, b]) => `<tr><td style="${td}">${a}</td><td style="${tdr}">${b}</td></tr>`).join('') +
     `<tr><td style="${td}font-weight:800;color:${colorDif};">Diferencia</td><td style="${tdr}font-weight:800;color:${colorDif};">${textoDif}</td></tr>`)
   if (r.notas) h += `<div style="margin-top:10px;font-size:13px;background:#f8fafc;border-radius:8px;padding:10px 12px;"><b>Notas del cierre:</b> ${esc(r.notas)}</div>`
+
+  if (Number(r.tarjeta_tickets) > 0 || r.posnet_total != null) {
+    const pd = r.posnet_diferencia == null ? null : Number(r.posnet_diferencia)
+    const cpd = pd == null ? '#0f172a' : pd === 0 ? '#15803d' : '#b91c1c'
+    const tipos = Object.entries(r.tarjeta_tipos || {})
+    h += `<h2 style="${h2}">Tarjeta (posnet)</h2>`
+    h += tabla('', [
+      ...tipos.map(([t, x]) => [`Cobros con ${TIPOS_TARJ[t] || t}`, `${x.tickets} · ${plata(x.total)}`]),
+      ['<b>Total cobrado con tarjeta (caja)</b>', `<b>${r.tarjeta_tickets} · ${plata(r.tarjeta_total)}</b>`],
+      ['Según el cierre del posnet', r.posnet_total == null ? '—' : `<b>${r.posnet_ops == null ? '' : r.posnet_ops + ' · '}${plata(r.posnet_total)}</b>`]
+    ].map(([a, b]) => `<tr><td style="${td}">${a}</td><td style="${tdr}">${b}</td></tr>`).join('') +
+      `<tr><td style="${td}font-weight:800;color:${cpd};">Diferencia</td><td style="${tdr}font-weight:800;color:${cpd};">${pd == null ? '—' : pd === 0 ? 'Coincide' : (pd > 0 ? 'El posnet tiene ' : 'El posnet tiene ') + plata(Math.abs(pd)) + (pd > 0 ? ' más' : ' menos')}</td></tr>` +
+      (r.posnet_ops != null && Number(r.posnet_ops) !== Number(r.tarjeta_tickets) ? `<tr><td style="${td}color:#b91c1c;" colspan="2">El posnet tiene ${r.posnet_ops} operaciones y la caja ${r.tarjeta_tickets} cobros con tarjeta.</td></tr>` : ''))
+    h += `<div style="margin-top:8px;font-size:13px;color:#475569;">${r.posnet_foto ? `📷 Hay foto del ticket de cierre del posnet: se ve en el <a href="${URL_PANEL}" style="color:#1d4ed8;">panel</a> → Cierres de caja.` : 'No se cargó foto del ticket de cierre del posnet.'}</div>`
+  }
 
   if ((r.movimientos || []).length) {
     h += `<h2 style="${h2}">Ingresos y egresos de efectivo</h2>`
@@ -105,7 +131,9 @@ export function informeTexto(r) {
   const l = [`Cierre de caja · Local Prosegur`, mayus(fecha(r.abierto)), ``,
     `Vendido: ${plata(r.total)} en ${r.tickets} tickets (descuentos ${plata(r.descuentos)})`]
   for (const [m, x] of Object.entries(r.por_medio || {})) l.push(`  ${MEDIOS[m] || m}: ${plata(x.total)} (${x.tickets})`)
+  if (r.sin_movimientos) return [`Cierre de caja · Local Prosegur`, mayus(fecha(r.abierto)), '', 'Sin movimientos: no hubo ventas ni movimientos de efectivo.', r.notas ? 'Notas: ' + r.notas : ''].join('\n')
   l.push('', `Efectivo esperado: ${plata(r.efectivo_esperado)}`, `Efectivo contado: ${plata(r.efectivo_contado)}`, `Diferencia: ${plata(r.diferencia)}`)
+  if (Number(r.tarjeta_tickets) > 0 || r.posnet_total != null) l.push('', `Tarjeta (caja): ${r.tarjeta_tickets} · ${plata(r.tarjeta_total)}`, `Cierre del posnet: ${r.posnet_ops == null ? '' : r.posnet_ops + ' · '}${plata(r.posnet_total)}`, `Diferencia posnet: ${plata(r.posnet_diferencia)}`)
   if (r.notas) l.push('', 'Notas: ' + r.notas)
   return l.join('\n')
 }
