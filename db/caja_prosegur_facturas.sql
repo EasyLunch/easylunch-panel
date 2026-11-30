@@ -36,7 +36,8 @@ alter table public.caja_facturas enable row level security;
 revoke all on public.caja_facturas from anon, authenticated;
 
 -- Configuración: arranca APAGADA hasta tener el punto de venta y las claves.
--- {activo, modo: 'todas' | 'a_pedido', punto_venta: '0002', cupo_mensual: 3000}
+-- {activo, modo: 'todas' | 'a_pedido', punto_venta: '0002', cupo_mensual: 3000, medios: {efectivo, qr, tarjeta}}
+-- "medios": qué formas de cobro se facturan (las que no, se cobran sin factura).
 insert into public.caja_config(local, clave, valor)
 values ('prosegur', 'facturacion', '{"activo":false,"modo":"todas","punto_venta":"","cupo_mensual":3000}')
 on conflict (local, clave) do nothing;
@@ -97,6 +98,7 @@ begin
     where v.local = 'prosegur' and v.estado = 'pagada' and v.fecha > now() - interval '20 days'
       -- solo ventas hechas desde que se prendió la facturación (no factura para atrás)
       and v.fecha >= coalesce(nullif(v_cfg->>'activo_desde', '')::timestamptz, now())
+      and coalesce((v_cfg->'medios'->>v.medio)::boolean, true)
       and (f.id is null and coalesce(v_cfg->>'modo', 'todas') = 'todas' or f.estado in ('pendiente','error'))
       and (f.ultimo_intento is null or f.ultimo_intento < now() - interval '4 minutes')
     union all
@@ -138,6 +140,9 @@ begin
          'modo', case when p_datos->>'modo' = 'a_pedido' then 'a_pedido' else 'todas' end,
          'punto_venta', case when v_pv = '' then '' else lpad(v_pv, 4, '0') end,
          'cupo_mensual', greatest(0, coalesce(nullif(p_datos->>'cupo_mensual', '')::int, 3000)),
+         'medios', jsonb_build_object('efectivo', coalesce((p_datos->'medios'->>'efectivo')::boolean, true),
+                                      'qr', coalesce((p_datos->'medios'->>'qr')::boolean, true),
+                                      'tarjeta', coalesce((p_datos->'medios'->>'tarjeta')::boolean, true)),
          -- desde cuándo factura: se marca al prenderla (y se mantiene mientras siga prendida)
          'activo_desde', case when coalesce((p_datos->>'activo')::boolean, false) = false then null
                               when coalesce((v_ant->>'activo')::boolean, false) and v_ant->>'activo_desde' is not null then v_ant->>'activo_desde'
@@ -164,7 +169,8 @@ declare v jsonb;
 begin
   perform public.caja__permiso(p_token, 'ver');
   select valor into v from public.caja_config where local = 'prosegur' and clave = 'facturacion';
-  return json_build_object('activo', coalesce((v->>'activo')::boolean, false), 'modo', coalesce(v->>'modo', 'todas'), 'activo_desde', v->>'activo_desde');
+  return json_build_object('activo', coalesce((v->>'activo')::boolean, false), 'modo', coalesce(v->>'modo', 'todas'), 'activo_desde', v->>'activo_desde',
+    'medios', coalesce(v->'medios', '{"efectivo":true,"qr":true,"tarjeta":true}'));
 end $$;
 grant execute on function public.caja_facturacion_estado(text) to anon, authenticated;
 grant execute on function public.caja_factura_datos(text, bigint) to anon, authenticated;

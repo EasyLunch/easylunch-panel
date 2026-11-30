@@ -987,6 +987,9 @@ function pintarFacturacionPanel(d){
         '<label style="display:flex;align-items:center;gap:6px;font-size:14px;font-weight:700;margin-bottom:10px"><input type="checkbox" id="fc-act"'+(c.activo?' checked':'')+(adm?'':' disabled')+'> Facturar</label>'+
         '<div class="campo" style="width:130px"><label for="fc-pv">Punto de venta</label><input id="fc-pv" type="text" inputmode="numeric" value="'+esc(c.punto_venta||'')+'" placeholder="Ej.: 0002"'+(adm?'':' disabled')+'></div>'+
         '<div class="campo" style="width:220px"><label for="fc-modo">Qué se factura</label><select id="fc-modo"'+(adm?'':' disabled')+'><option value="todas"'+(c.modo!=='a_pedido'?' selected':'')+'>Todas las ventas</option><option value="a_pedido"'+(c.modo==='a_pedido'?' selected':'')+'>Solo cuando el cliente la pide</option></select></div>'+
+        '<div class="campo"><label>Medios que se facturan</label><div style="display:flex;gap:12px;height:40px;align-items:center">'+
+            [['efectivo','Efectivo'],['qr','QR Mercado Pago'],['tarjeta','Tarjeta']].map(function(m){var on=!c.medios||c.medios[m[0]]!==false;
+                return '<label style="display:flex;align-items:center;gap:5px;font-size:13px"><input type="checkbox" class="fc-medio" value="'+m[0]+'"'+(on?' checked':'')+(adm?'':' disabled')+'> '+m[1]+'</label>';}).join('')+'</div></div>'+
         '<div class="campo" style="width:140px"><label for="fc-cupo">Cupo del plan (30 días)</label><input id="fc-cupo" type="number" min="0" value="'+esc(cupo)+'"'+(adm?'':' disabled')+'></div>'+
         (adm?'<button class="btn primario" id="fc-guardar" type="button" style="margin-bottom:10px">Guardar</button>':'')+'</div>'+
         '<div style="font-size:13px;margin-top:4px">Uso de los últimos 30 días: <b>'+uso+' de '+cupo+'</b> peticiones ('+pct+'%) '+
@@ -1001,7 +1004,8 @@ function pintarFacturacionPanel(d){
                     '<span>'+plata(x.total)+'</span>'+(x.pdf_url?'<a href="'+esc(x.pdf_url)+'" target="_blank" rel="noopener" style="color:#1d4ed8">PDF</a>':'')+'</div>';
             }).join('')+'</div></details>':'');
     if(adm)$('fc-guardar').onclick=function(){
-        rpc('caja_facturacion_config_guardar',{p_token:S.token,p_datos:{activo:$('fc-act').checked,punto_venta:$('fc-pv').value,modo:$('fc-modo').value,cupo_mensual:$('fc-cupo').value}})
+        rpc('caja_facturacion_config_guardar',{p_token:S.token,p_datos:{activo:$('fc-act').checked,punto_venta:$('fc-pv').value,modo:$('fc-modo').value,cupo_mensual:$('fc-cupo').value,
+            medios:[].reduce.call(document.querySelectorAll('.fc-medio'),function(o,x){o[x.value]=x.checked;return o;},{})}})
         .then(function(){aviso('aviso','Facturación guardada.',true);cargarFacturacionPanel();}).catch(function(err){aviso('aviso',err.message);});
     };
     if($('fc-reint'))$('fc-reint').onclick=function(){var b=this;b.disabled=true;
