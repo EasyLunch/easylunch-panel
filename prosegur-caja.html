@@ -750,18 +750,24 @@ function pintarFact(estado){
 }
 function emitirFactura(cliente){
     var v=FC.venta;pintarFact('emitiendo');
-    return apiFact({accion:'factura_emitir',venta_id:v,cliente:cliente}).then(function(r){if(FC.venta===v){FC.f=r.factura;pintarFact();}})
+    return apiFact({accion:'factura_emitir',venta_id:v,cliente:cliente}).then(function(r){if(FC.venta!==v)return;
+        if(r.factura&&r.factura.estado==='sin_factura'){FC.f=null;return cargarFacturacion().then(function(){pintarFact();});}   // apagada o medio que no se factura: no se muestra nada
+        FC.f=r.factura;pintarFact();})
         .catch(function(err){if(FC.venta===v){FC.f={estado:'error',error:err.message};pintarFact();}});
 }
 function factMedio(m){return !FC.medios||FC.medios[m]!==false;}
 function facturaDeVenta(id,medio){
-    FC.venta=id;FC.f=null;
+    FC.venta=id;FC.f=null;pintarFact();
+    // relee la configuración antes de decidir (alguien pudo prender/apagar la facturación con la caja abierta)
+    cargarFacturacion().then(function(){if(FC.venta===id)decidirFactura(id,medio);});
+}
+function decidirFactura(id,medio){
     if(!FC.activo){pintarFact();return;}
     if(!factMedio(medio)){pintarFact('pedir');return;}   // ese medio no se factura solo: se puede hacer si el cliente la pide
     if(FC.modo==='a_pedido')pintarFact('pedir');else emitirFactura(null);
 }
 // Reintento de lo pendiente (facturas y notas de crédito) cada 5 minutos con la caja abierta
-setInterval(function(){if(FC.activo&&$('app').style.display==='grid')apiFact({accion:'factura_pendientes'}).catch(function(){});},5*60000);
+setInterval(function(){if($('app').style.display!=='grid')return;cargarFacturacion().then(function(){if(FC.activo)apiFact({accion:'factura_pendientes'}).catch(function(){});});},5*60000);
 
 function qrPagado(r){
     QR.activo=false;clearTimeout(QR.t);
