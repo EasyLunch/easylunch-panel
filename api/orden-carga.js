@@ -25,8 +25,8 @@ async function sbGet(q) {
   return r.json()
 }
 
-// Igual que vehicles() de recorridos.html
-function vehiculos(c) {
+// Igual que vehicles() + ordenDia() de recorridos.html
+function vehiculos(c, dia) {
   const V = []
   const nv = Math.max(0, Math.min(8, parseInt(c.vans, 10) || 0))
   const nm = Math.max(0, Math.min(12, parseInt(c.motos, 10) || 0))
@@ -37,7 +37,15 @@ function vehiculos(c) {
   for (let i = 0; i < nv; i++) V.push({ idx: i, nombre: nom(i, 'Camioneta ' + (i + 1)), tipo: 'camioneta', orden: ord(i) })
   for (let i = 0; i < nm; i++) V.push({ idx: nv + i, nombre: nom(nv + i, 'Moto ' + (i + 1)), tipo: 'moto', orden: ord(nv + i) })
   if (!V.length) V.push({ idx: 0, nombre: nom(0, 'Camioneta 1'), tipo: 'camioneta', orden: 1 })
-  return V
+  // orden propio del día (Recorridos → tarjeta del día → "Orden de salida y carga"): pisa el orden general
+  const od = (c.vehOrdenDia || {})[dia]
+  if (Array.isArray(od) && od.length) {
+    const base = V.slice().sort((a, b) => (a.orden - b.orden) || (a.idx - b.idx))
+    const pos = new Map(od.map((x, i) => [+x, i]))
+    const rk = v => (pos.has(v.idx) ? pos.get(v.idx) : 1000 + base.indexOf(v))
+    base.slice().sort((a, b) => rk(a) - rk(b)).forEach((v, i) => { v.orden = i + 1 })
+  }
+  return V.sort((a, b) => (a.orden - b.orden) || (a.idx - b.idx))
 }
 
 export default async function handler(req, res) {
@@ -57,7 +65,7 @@ export default async function handler(req, res) {
       sbGet('rutas_recorridos?select=dia,data&dia=eq.' + dia)
     ])
     const cfg = (cfgRows[0] && cfgRows[0].data) || {}
-    const V = vehiculos(cfg)
+    const V = vehiculos(cfg, dia)
     const veh = i => V.find(v => v.idx === i) || { idx: i, nombre: 'Vehículo ' + (i + 1), tipo: 'camioneta', orden: i + 1 }
     const clientes = {}
     cliRows.forEach(r => { clientes[r.id] = r.data || {} })
