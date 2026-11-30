@@ -490,7 +490,9 @@ async function optimize(day){
 /* ---------- data layer ---------- */
 function currentRoute(day){
   const r=S.routes[day];if(!r)return null;const C=S.clients;
-  const trips=(r.trips||[]).map(t=>({van:t.van|0,trip:t.trip|0||1,g:t.g||null,stops:(t.stops||[]).filter(id=>C[id]&&hasLoc(C[id])&&qty(C[id],day)>0)}));
+  const rk=rankVeh(day);
+  const trips=(r.trips||[]).map((t,i)=>({van:t.van|0,trip:t.trip|0||1,g:t.g||null,stops:(t.stops||[]).filter(id=>C[id]&&hasLoc(C[id])&&qty(C[id],day)>0),_i:i}))
+    .sort((a,b)=>((rk[a.van]??999)-(rk[b.van]??999))||(a._i-b._i)).map(({_i,...t})=>t);
   return {...r,trips};
 }
 /* Supabase (misma base que el recetario) */
@@ -593,6 +595,12 @@ function vehicles(){const c=S.config,V=[];const nv=Math.max(0,Math.min(8,parseIn
   for(let i=0;i<nm;i++)V.push({idx:nv+i,type:"moto",def:"Moto "+(i+1),name:nom(nv+i,"Moto "+(i+1)),orden:ord(nv+i),cap:Math.max(1,+c.motoCapacity||15)});
   if(!V.length)V.push({idx:0,type:"camioneta",name:"Camioneta 1",cap:Math.max(1,+c.capacity||1)});return V;}
 function veh(i){return vehicles()[i]||{idx:i,type:"camioneta",name:"Vehículo "+(i+1),cap:Math.max(1,+S.config.capacity||1)};}
+/* Orden de salida y carga de cada día: S.config.vehOrdenDia[dia] = [idx,…]. Si un día no tiene orden propio, usa el general (Base y camionetas → Flota). */
+function ordenDia(day){const all=vehicles().slice().sort((a,b)=>(a.orden-b.orden)||(a.idx-b.idx));const od=(S.config.vehOrdenDia||{})[day];
+  if(!Array.isArray(od)||!od.length)return all;const pos=new Map(od.map((x,i)=>[+x,i]));const base=new Map(all.map((v,i)=>[v.idx,i]));
+  return all.slice().sort((a,b)=>(pos.has(a.idx)?pos.get(a.idx):1000+base.get(a.idx))-(pos.has(b.idx)?pos.get(b.idx):1000+base.get(b.idx)));}
+function rankVeh(day){const m={};ordenDia(day).forEach((v,i)=>m[v.idx]=i);return m;}
+function tieneOrdenDia(day){const od=(S.config.vehOrdenDia||{})[day];return Array.isArray(od)&&od.length>0;}
 function dayVehicles(day){const all=vehicles();const sel=(S.config.dayVeh||{})[day];const f=Array.isArray(sel)?all.filter(v=>sel.includes(v.idx)):all;return f.length?f:all;}
 function vanName(i){return veh(i).name;}
 const TRANS={camioneta:"Camioneta",moto:"Moto",indistinto:"Indistinto"};
@@ -683,6 +691,9 @@ function renderRutas(){
         <option value="balance" ${strat==="balance"?"selected":""}>Tiempos parejos entre los vehículos elegidos</option></select></div>
       <div class="field"><label>Vehículos disponibles este día</label>
         <div class="row">${ALL.map(v=>`<label class="vchip ${dvSet.has(v.idx)?"on":""}"><input type="checkbox" data-dayveh="${v.idx}" ${dvSet.has(v.idx)?"checked":""}><span class="swatch" style="background:${COLORS[v.idx%COLORS.length]}"></span>${esc(v.name)} <small class="num">${v.cap}</small></label>`).join("")}</div></div>
+      ${DV.length>1?`<div class="field"><label>Orden de salida y carga del ${dn.toLowerCase()} <small class="hint">(1 = sale y se carga primero)</small></label>
+        <div class="row">${ordenDia(day).filter(v=>dvSet.has(v.idx)).map((v,i,a)=>`<span class="vchip on" style="cursor:default"><b class="num">${i+1}</b><span class="swatch" style="background:${COLORS[v.idx%COLORS.length]}"></span>${esc(v.name)}<button type="button" class="btn ghost icon" data-vord="${v.idx}:-1" aria-label="Antes" ${i===0?"disabled":""}>‹</button><button type="button" class="btn ghost icon" data-vord="${v.idx}:1" aria-label="Después" ${i===a.length-1?"disabled":""}>›</button></span>`).join("")}</div>
+        <span class="hint">${tieneOrdenDia(day)?`Orden propio del ${dn.toLowerCase()}. <button type="button" class="btn small ghost" id="vordReset">Volver al orden general</button>`:`Usa el orden general (Base y camionetas). Si lo cambiás acá, queda solo para el ${dn.toLowerCase()}.`} Va a la comanda y al despacho.</span></div>`:""}
     </div>`;
   if(googleMissing&&S.config.useGoogle!==false)h+=`<div class="note warn">Falta conectar Google (clave GOOGLE_ROUTES_KEY en Vercel). Mientras tanto se usa el cálculo por calles sin tránsito real.</div>`;
   if(r&&r.edited)h+=`<div class="hint">Editado a mano · “Recalcular” vuelve a optimizar desde cero y pisa los cambios.</div>`;
@@ -770,6 +781,10 @@ function bindRutas(){
       let best=null;r.trips.forEach((t,i)=>{const n=bestInsert(t.stops,c.id,C);const add=seqCost(n,C)-seqCost(t.stops,C);const over=tripStats(n,day).load>veh(t.van).cap;const score=add+(over?1e6:0)+(transOk(c,veh(t.van))?0:5e5);if(!best||score<best[0])best=[score,i,n];});
       r.trips[best[1]].stops=best[2];});});
   P.onclick=e=>{const b=e.target.closest("button");if(!b||b.disabled)return;const d=b.dataset;
+    if(d.vord){const [vi,dir]=d.vord.split(":").map(Number);const dv=new Set(dayVehicles(day).map(v=>v.idx));const full=ordenDia(day).map(v=>v.idx);
+      const vis=full.filter(x=>dv.has(x)),rest=full.filter(x=>!dv.has(x));const i=vis.indexOf(vi),j=i+dir;if(i<0||j<0||j>=vis.length)return;[vis[i],vis[j]]=[vis[j],vis[i]];
+      S.config.vehOrdenDia={...(S.config.vehOrdenDia||{}),[day]:vis.concat(rest)};saveConfig();render();toast("Orden del "+DAYS.find(x=>x[0]===day)[2].toLowerCase()+" guardado");return;}
+    if(b.id==="vordReset"){const o={...(S.config.vehOrdenDia||{})};delete o[day];S.config.vehOrdenDia=o;saveConfig();render();toast("Vuelve al orden general");return;}
     if(d.up||d.down){const [t,i]=(d.up||d.down).split(":").map(Number);const dir=d.up?-1:1;mutate(r=>{const s=r.trips[t].stops;const j=i+dir;[s[i],s[j]]=[s[j],s[i]];});}
     else if(d.rm){const [t,i]=d.rm.split(":").map(Number);const snap=snapshotDay(day);const cur=currentRoute(day);const nm=cur&&C[cur.trips[t].stops[i]]?C[cur.trips[t].stops[i]].name:"Cliente";
       mutate(r=>r.trips[t].stops.splice(i,1));toast(nm+" quedó en “Sin recorrido”","Deshacer",()=>restoreDay(day,snap));}
