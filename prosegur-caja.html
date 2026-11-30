@@ -713,7 +713,7 @@ function qrTerminado(txt){
 }
 // ─── factura electrónica (TusFacturas) ───
 var FC={activo:false,modo:'todas',venta:null,f:null};
-function cargarFacturacion(){return EL.rpc('caja_facturacion_estado',{p_token:S.token}).then(function(r){FC.activo=!!r.activo;FC.modo=r.modo||'todas';}).catch(function(){});}
+function cargarFacturacion(){return EL.rpc('caja_facturacion_estado',{p_token:S.token}).then(function(r){FC.activo=!!r.activo;FC.modo=r.modo||'todas';FC.desde=r.activo_desde?new Date(r.activo_desde):null;}).catch(function(){});}
 function apiFact(o){o.token=S.token;return fetch('/api/caja-sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)})
     .then(function(r){return r.json().catch(function(){return {message:'Respuesta inválida ('+r.status+')'};}).then(function(d){if(!r.ok||d.ok===false)throw new Error(d.message||('Error '+r.status));return d;});});}
 function nroFact(f){return (f.punto_venta?f.punto_venta+'-':'')+String(f.numero||'').padStart(8,'0');}
@@ -870,7 +870,7 @@ function cargarVentas(){
         $('mv-lista').innerHTML=l.map(function(v){
             var it=(v.items||[]).map(function(i){return i.cantidad+'× '+esc(i.nombre);}).join(' · ');
             var fb=fx[v.id+'|FACTURA B'],nc=fx[v.id+'|NOTA DE CREDITO B'];
-            var chip=!FC.activo?'':fb?(fb.estado==='emitida'?'<span class="fchip" style="background:#dcfce7;color:#166534">FB '+esc(nroFact(fb))+'</span>':'<span class="fchip" style="background:#fef3c7;color:#92400e" title="'+esc(fb.error||'')+'">Factura pendiente</span>'):(FC.modo==='todas'&&v.estado==='pagada'?'<span class="fchip" style="background:#fef3c7;color:#92400e">Factura pendiente</span>':'');
+            var chip=!FC.activo?'':fb?(fb.estado==='emitida'?'<span class="fchip" style="background:#dcfce7;color:#166534">FB '+esc(nroFact(fb))+'</span>':'<span class="fchip" style="background:#fef3c7;color:#92400e" title="'+esc(fb.error||'')+'">Factura pendiente</span>'):(FC.modo==='todas'&&v.estado==='pagada'&&(!FC.desde||new Date(v.fecha)>=FC.desde)?'<span class="fchip" style="background:#fef3c7;color:#92400e">Factura pendiente</span>':'');
             if(nc)chip+=nc.estado==='emitida'?'<span class="fchip" style="background:#e0e7ff;color:#3730a3">NC '+esc(nroFact(nc))+'</span>':'<span class="fchip" style="background:#fee2e2;color:#991b1b">Nota de crédito pendiente</span>';
             return '<div class="v'+(v.estado==='anulada'?' anul':'')+'"><div class="a"><span>#'+v.id+' · '+horaDe(v.fecha)+' · '+esc(medioTxt(v))+chip+'</span><span>'+plata(v.total)+'</span></div>'+
                 '<div class="b">'+it+(v.estado==='anulada'?'<br><b style="color:#b91c1c">Anulada por '+esc(v.anulada_por)+': '+esc(v.anulada_motivo)+'</b>':'')+'</div>'+

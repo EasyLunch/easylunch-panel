@@ -95,6 +95,8 @@ begin
     select v.id venta_id, 'FACTURA B' tipo, v.fecha from public.caja_ventas v
     left join public.caja_facturas f on f.venta_id = v.id and f.tipo = 'FACTURA B'
     where v.local = 'prosegur' and v.estado = 'pagada' and v.fecha > now() - interval '20 days'
+      -- solo ventas hechas desde que se prendió la facturación (no factura para atrás)
+      and v.fecha >= coalesce(nullif(v_cfg->>'activo_desde', '')::timestamptz, now())
       and (f.id is null and coalesce(v_cfg->>'modo', 'todas') = 'todas' or f.estado in ('pendiente','error'))
       and (f.ultimo_intento is null or f.ultimo_intento < now() - interval '4 minutes')
     union all
@@ -126,15 +128,20 @@ end $$;
 
 create or replace function public.caja_facturacion_config_guardar(p_token text, p_datos jsonb)
 returns json language plpgsql security definer set search_path = public as $$
-declare v jsonb; v_pv text;
+declare v jsonb; v_pv text; v_ant jsonb;
 begin
   perform public.caja__permiso(p_token, 'admin');
+  select valor into v_ant from public.caja_config where local = 'prosegur' and clave = 'facturacion';
   v_pv := regexp_replace(coalesce(p_datos->>'punto_venta', ''), '\D', '', 'g');
   if coalesce((p_datos->>'activo')::boolean, false) and v_pv = '' then raise exception 'Para activar la facturación falta el número de punto de venta.'; end if;
   v := jsonb_build_object('activo', coalesce((p_datos->>'activo')::boolean, false),
          'modo', case when p_datos->>'modo' = 'a_pedido' then 'a_pedido' else 'todas' end,
          'punto_venta', case when v_pv = '' then '' else lpad(v_pv, 4, '0') end,
-         'cupo_mensual', greatest(0, coalesce(nullif(p_datos->>'cupo_mensual', '')::int, 3000)));
+         'cupo_mensual', greatest(0, coalesce(nullif(p_datos->>'cupo_mensual', '')::int, 3000)),
+         -- desde cuándo factura: se marca al prenderla (y se mantiene mientras siga prendida)
+         'activo_desde', case when coalesce((p_datos->>'activo')::boolean, false) = false then null
+                              when coalesce((v_ant->>'activo')::boolean, false) and v_ant->>'activo_desde' is not null then v_ant->>'activo_desde'
+                              else to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') end);
   insert into public.caja_config(local, clave, valor) values ('prosegur', 'facturacion', v)
   on conflict (local, clave) do update set valor = excluded.valor;
   return v;
@@ -157,7 +164,7 @@ declare v jsonb;
 begin
   perform public.caja__permiso(p_token, 'ver');
   select valor into v from public.caja_config where local = 'prosegur' and clave = 'facturacion';
-  return json_build_object('activo', coalesce((v->>'activo')::boolean, false), 'modo', coalesce(v->>'modo', 'todas'));
+  return json_build_object('activo', coalesce((v->>'activo')::boolean, false), 'modo', coalesce(v->>'modo', 'todas'), 'activo_desde', v->>'activo_desde');
 end $$;
 grant execute on function public.caja_facturacion_estado(text) to anon, authenticated;
 grant execute on function public.caja_factura_datos(text, bigint) to anon, authenticated;
