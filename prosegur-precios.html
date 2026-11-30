@@ -219,6 +219,7 @@
 
         <section id="sec-cierres" style="display:none">
             <div class="lista" style="padding:16px 18px;margin-bottom:16px" id="mp-box"><div class="muted">Cargando Mercado Pago…</div></div>
+            <div class="lista" style="padding:16px 18px;margin-bottom:16px" id="fc-box"><div class="muted">Cargando facturación…</div></div>
             <div class="lista" style="padding:16px 18px;margin-bottom:16px">
                 <div style="font-weight:700;margin-bottom:4px">Mails que reciben el informe de cierre</div>
                 <div style="font-size:13px;color:#6b7280;margin-bottom:10px">Cuando el cajero cierra la caja se manda el informe de ventas y arqueo a estas direcciones. Separalas con coma.</div>
@@ -971,7 +972,46 @@ function cargarMP(){
 
 // ─── cierres de caja ───
 var CI={lista:[]};
+// ─── facturación electrónica (TusFacturas) ───
+function cargarFacturacionPanel(){
+    var hoy=new Date(),d=new Date(hoy.getTime()-29*864e5),f=function(x){return x.toISOString().slice(0,10);};
+    return rpc('caja_facturas_listar',{p_token:S.token,p_desde:f(d),p_hasta:f(hoy)}).then(pintarFacturacionPanel)
+        .catch(function(err){$('fc-box').innerHTML='<div class="muted">Facturación: '+esc(err.message)+'</div>';});
+}
+function pintarFacturacionPanel(d){
+    var c=d.config||{},adm=S.yo.admin,cupo=Number(c.cupo_mensual)||3000,uso=Number(d.intentos_30_dias)||0,pct=Math.min(100,Math.round(uso*100/cupo));
+    var errs=d.lista.filter(function(x){return x.estado!=='emitida';});
+    $('fc-box').innerHTML='<div style="font-weight:700;margin-bottom:4px">🧾 Facturación electrónica (ARCA · TusFacturas)</div>'+
+        '<div style="font-size:13px;color:#6b7280;margin-bottom:10px;line-height:1.5">Cada venta genera una <b>Factura B</b>; si se anula una venta facturada, sale la <b>nota de crédito</b>. Si TusFacturas no responde, queda pendiente y se reintenta sola: la caja nunca deja de vender. Las claves de TusFacturas van en Vercel.</div>'+
+        '<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">'+
+        '<label style="display:flex;align-items:center;gap:6px;font-size:14px;font-weight:700;margin-bottom:10px"><input type="checkbox" id="fc-act"'+(c.activo?' checked':'')+(adm?'':' disabled')+'> Facturar</label>'+
+        '<div class="campo" style="width:130px"><label for="fc-pv">Punto de venta</label><input id="fc-pv" type="text" inputmode="numeric" value="'+esc(c.punto_venta||'')+'" placeholder="Ej.: 0002"'+(adm?'':' disabled')+'></div>'+
+        '<div class="campo" style="width:220px"><label for="fc-modo">Qué se factura</label><select id="fc-modo"'+(adm?'':' disabled')+'><option value="todas"'+(c.modo!=='a_pedido'?' selected':'')+'>Todas las ventas</option><option value="a_pedido"'+(c.modo==='a_pedido'?' selected':'')+'>Solo cuando el cliente la pide</option></select></div>'+
+        '<div class="campo" style="width:140px"><label for="fc-cupo">Cupo del plan (30 días)</label><input id="fc-cupo" type="number" min="0" value="'+esc(cupo)+'"'+(adm?'':' disabled')+'></div>'+
+        (adm?'<button class="btn primario" id="fc-guardar" type="button" style="margin-bottom:10px">Guardar</button>':'')+'</div>'+
+        '<div style="font-size:13px;margin-top:4px">Uso de los últimos 30 días: <b>'+uso+' de '+cupo+'</b> peticiones ('+pct+'%) '+
+        '<span style="display:inline-block;width:160px;height:8px;background:#e5e7eb;border-radius:99px;vertical-align:middle;margin-left:6px"><span style="display:block;height:8px;border-radius:99px;width:'+pct+'%;background:'+(pct>85?'#dc2626':pct>65?'#f59e0b':'#16a34a')+'"></span></span>'+
+        (pct>85?' <b style="color:#b91c1c">Conviene pasar al plan siguiente.</b>':'')+'</div>'+
+        (errs.length?'<div style="margin-top:12px;padding:10px 12px;background:#fef3c7;border-radius:10px;font-size:13px"><b>'+errs.length+' comprobante'+(errs.length===1?'':'s')+' sin emitir.</b> '+esc((errs[0].error||'').slice(0,200))+
+            ' <button class="btn chico" id="fc-reint" type="button" style="margin-left:6px">Reintentar ahora</button></div>':'')+
+        (d.lista.length?'<details style="margin-top:12px"><summary style="cursor:pointer;font-size:13px;font-weight:700">Últimos comprobantes ('+d.lista.length+')</summary><div style="margin-top:8px">'+
+            d.lista.slice(0,60).map(function(x){
+                return '<div style="display:flex;gap:10px;font-size:13px;padding:6px 0;border-bottom:1px solid #f1f5f9;align-items:center"><span style="width:120px">'+esc(fechaHora(x.venta_fecha))+'</span>'+
+                    '<span style="flex:1">'+esc(x.tipo)+' '+(x.estado==='emitida'?esc((x.punto_venta||'')+'-'+String(x.numero||'').padStart(8,'0')):'<b style="color:#b45309">'+esc(x.estado)+'</b>')+' · venta #'+x.venta_id+(x.cliente&&x.cliente.razon_social&&x.cliente.razon_social!=='Consumidor Final'?' · '+esc(x.cliente.razon_social):'')+'</span>'+
+                    '<span>'+plata(x.total)+'</span>'+(x.pdf_url?'<a href="'+esc(x.pdf_url)+'" target="_blank" rel="noopener" style="color:#1d4ed8">PDF</a>':'')+'</div>';
+            }).join('')+'</div></details>':'');
+    if(adm)$('fc-guardar').onclick=function(){
+        rpc('caja_facturacion_config_guardar',{p_token:S.token,p_datos:{activo:$('fc-act').checked,punto_venta:$('fc-pv').value,modo:$('fc-modo').value,cupo_mensual:$('fc-cupo').value}})
+        .then(function(){aviso('aviso','Facturación guardada.',true);cargarFacturacionPanel();}).catch(function(err){aviso('aviso',err.message);});
+    };
+    if($('fc-reint'))$('fc-reint').onclick=function(){var b=this;b.disabled=true;
+        fetch('/api/caja-sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:S.token,accion:'factura_pendientes'})})
+        .then(function(r){return r.json();}).then(function(r){var ok=(r.hechos||[]).filter(function(h){return h.estado==='emitida';}).length;aviso('aviso','Listo: '+ok+' emitido'+(ok===1?'':'s')+' de '+(r.hechos||[]).length+'.',true);cargarFacturacionPanel();})
+        .catch(function(err){aviso('aviso',err.message);b.disabled=false;});};
+}
+
 function cargarCierres(){
+    cargarFacturacionPanel();
     $('lista-cierres').innerHTML='<div class="cargando">Cargando…</div>';
     cargarMP();
     $('cfg-mails').disabled=!S.yo.admin;$('btn-cfg-mails').style.display=S.yo.admin?'':'none';

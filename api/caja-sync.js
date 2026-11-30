@@ -15,6 +15,7 @@
 //   POST { token, fecha?, preview } → solo muestra qué traería, sin guardar nada
 //   GET (cron diario de vercel.json) → sincronización automática a primera hora
 //   Además atiende los pedidos a proveedores (lib/caja-pedidos.js): POST { accion: platos|enviar|reenviar|auto } y GET ?pedidos=1
+//   y la facturación electrónica (lib/caja-factura.js): POST { accion: factura_emitir|factura_pendientes|factura_mail }
 //
 // Variables de entorno de Vercel que usa (ya existen para Recorridos y Gourmet):
 //   SUPABASE_URL, SUPABASE_ANON_KEY (opcional), SUPABASE_SERVICE_ROLE_KEY (solo para el cron),
@@ -22,6 +23,7 @@
 //   Opcionales: CAJA_EMPRESA (por defecto "PROSEGUR"), CRON_SECRET (si está, el cron tiene que mandarlo).
 
 import { pedidosHandler, ACCIONES_PEDIDOS } from '../lib/caja-pedidos.js'
+import { facturaHandler, ACCIONES_FACTURA } from '../lib/caja-factura.js'
 
 const APP = 'https://app.easylunch.com.ar'
 const LOGIN = process.env.EASYLUNCH_LOGIN_URL || APP + '/server/login/login-admin.php'
@@ -228,6 +230,7 @@ export default async function handler(req, res) {
     let b = req.body
     if (typeof b === 'string') { try { b = JSON.parse(b) } catch (e) { b = null } }
     const q = req.query || {}
+    if (req.method === 'POST' && b && ACCIONES_FACTURA.includes(b.accion)) return facturaHandler(req, res, b)
     if ((req.method === 'POST' && b && ACCIONES_PEDIDOS.includes(b.accion)) || (req.method === 'GET' && (q.pedidos || /[?&]pedidos=/.test(String(req.url || ''))))) {
       if (b && typeof req.body === 'string') req.body = b
       return pedidosHandler(req, res)
