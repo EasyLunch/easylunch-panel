@@ -210,7 +210,7 @@
 
 <script>
 // ─── Versión visible (para saber qué build corre el celu) ──────────────────
-const BUILD = 'v8.3 · 04-11'
+const BUILD = 'v8.4 · 05-12'
 // ─── Config Supabase (misma base que Producción / Recetario) ───────────────
 const SB = 'https://xlwcozznliafhouhqjzl.supabase.co/rest/v1'
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhsd2NvenpubGlhZmhvdWhxanpsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA5NTkwMzAsImV4cCI6MjA5NjUzNTAzMH0.i-GTNnGK_5GMUum_tmUKIiX4NUkmEiJovK_M7BwGFfg'
@@ -327,6 +327,73 @@ function getFactor(insumoId, unidadCompra){
   return null // desconocida → requiere que el usuario la ingrese
 }
 
+// ─── v8.4: conversión por producto + tamaño leído de la descripción + freno a saltos ───
+// Un salto de costo mayor a SALTO_MAX % casi siempre es una conversión mal puesta (paquete tomado como unidad):
+// en ese caso el costo NO se actualiza salvo que lo tildes a mano.
+const SALTO_MAX = 50
+// Unidades de compra que son "envases": el contenido depende del producto (paquete de 12, caja de 300, frasco de 80 g…)
+const ENVASES = new Set(['','unidad','paquete','paq','pack','caja','bolsa','bulto','bandeja','frasco','botella','bidon','balde','pote','rollo','maple','cajon','sobre','atado'])
+// "2.755 kg" = 2,755 kg; "1.000 gr" = 1000 g (el punto de miles solo en gramos/cc)
+function numAR(s, chico){ s=String(s); if(chico && /^\d{1,3}\.\d{3}$/.test(s)) s=s.replace('.',''); return Number(s.replace(',','.')) }
+// Lee el tamaño del envase en la descripción y lo devuelve en la unidad base del insumo.
+// unidadCompra: si es un bulto/caja y la descripción dice "Bul.12", se multiplica por 12.
+function packSize(desc, base, unidadCompra){
+  const d=String(desc||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+  base=normU(base)
+  const uc=normU(unidadCompra)
+  const mb=d.match(/\bbul(?:to)?\.?\s*(?:x\s*)?(\d+)\b/)
+  const bulto = (mb && (uc==='bulto'||uc==='caja'||uc==='pack')) ? Number(mb[1]) : 1
+  const r = mb && bulto>1 ? ' × bulto de '+bulto : ''
+  let m
+  if(base==='unidad'){
+    if(bulto>1) return { f:bulto, txt:'bulto de '+bulto }
+    if((m=d.match(/\b(\d+)\s*x\s*\d+(?:[.,]\d+)?\s*(?:cc|ml|lts?|l|grs?|g|kgs?)\b/))) return { f:Number(m[1]), txt:m[1]+' unidades' }
+    if(/\bmaple\b/.test(d)) return { f:30, txt:'maple x 30' }
+    if((m=d.match(/(\d+)\s*doc(?:ena)?s?\b/))) return { f:Number(m[1])*12, txt:m[1]+' docenas' }
+    if((m=d.match(/x\s*(\d+)\s*(?:un|u|uni|unid|unidad|unidades|uds?)\b/))) return { f:Number(m[1]), txt:'x '+m[1]+' u' }
+    if((m=d.match(/(?:paq|paquete|caja|pack|bolsa|bulto)\.?\s*x\s*(\d+)\b/))) return { f:Number(m[1]), txt:'x '+m[1] }
+    return null
+  }
+  const w=d.match(/(\d+(?:[.,]\d+)?)\s*(kgs?|kilos?|grs?|g|gramos|lts?|l|litros?|cc|ml)\b/)
+  if(!w) return null
+  const uw=w[2], peso=/^(k|g)/.test(uw)
+  let n=numAR(w[1], /^(g|cc|ml)/.test(uw)); if(!(n>0)) return null
+  const mm=d.match(new RegExp('\\b(\\d+)\\s*x\\s*'+w[1].replace('.','\\.')+'\\s*'+uw))   // "6 x 600cc"
+  const mult=(mm? Number(mm[1]) : 1) * bulto
+  n=n*mult
+  const kg = /^k/.test(uw)? n : /^g/.test(uw)? n/1000 : /^l/.test(uw)? n : n/1000   // 1 lt ≈ 1 kg, 1 cc ≈ 1 g
+  const map={ kg:kg, g:kg*1000, lt:kg, ml:kg*1000 }
+  if(map[base]==null) return null
+  const aprox = ((base==='kg'||base==='g') !== peso)
+  return { f:map[base], txt:(mm?mm[1]+' x ':'')+w[1]+' '+uw+r+(aprox?' (aprox.)':'') }
+}
+// Sobres / individuales de condimentos: no cuentan para el costo de recetas (se usa el pack grande).
+function esSobre(desc){ return /\b(individual|indiv|sobres?|pouch|sachet)\b/.test(norm(desc)) }
+// Factor a usar en un renglón, y de dónde sale: manual > recordado para este producto > estándar (kg↔g, lt↔ml)
+// > leído de la descripción (envases) > conversión guardada por insumo > misma unidad.
+function factorDe(r, unidad){
+  if(r.factorManual!=null) return { f:Number(r.factorManual), src:'manual' }
+  const ins=insMap[r.insumoId]; if(!ins) return { f:null, src:null }
+  const base=normU(baseUnit(ins)), u=normU(unidad)
+  const prod=(conversiones[r.insumoId]||{})['@'+norm(r.it.descripcion)]
+  if(prod!=null) return { f:prod, src:'producto' }
+  if(!ENVASES.has(u)){
+    if(u===base) return { f:1, src:'std' }
+    if(CONV_STD[u] && CONV_STD[u][base]!=null) return { f:CONV_STD[u][base], src:'std' }
+  } else {
+    const p=packSize(r.it.descripcion, base, unidad)
+    if(p) return { f:p.f, src:'desc', txt:p.txt }
+  }
+  const f=getFactor(r.insumoId, unidad)
+  return { f, src: f==null? null : 'guardado' }
+}
+// ¿Se actualiza el costo del insumo con este renglón? Si el usuario no tocó el tilde, se decide solo.
+function aplicaCosto(r,k){
+  if(!k || k.esNuevo || !k.ins || k.costoBase==null) return false
+  if(r.actualizar!=null) return !!r.actualizar
+  return !(k.sobre || k.salto)
+}
+
 // ─── Carga inicial ──────────────────────────────────────────────────────────
 async function start(){
   document.getElementById('login').classList.add('hide')
@@ -336,7 +403,7 @@ async function start(){
     insMap = Object.fromEntries(insumos.map(i=>[String(i.id),i]))
     categorias = [...new Set(insumos.map(i=>i.categoria).filter(Boolean))].sort((a,b)=>a.localeCompare(b))
     try{
-      const cv = await sbGet('insumo_unidades_compra?select=insumo_id,nombre_compra,factor&activo=eq.true')
+      const cv = await sbGet('insumo_unidades_compra?select=insumo_id,nombre_compra,factor&activo=eq.true&order=created_at.asc')
       cv.forEach(c=>{ const k=String(c.insumo_id); (conversiones[k]=conversiones[k]||{})[String(c.nombre_compra).toLowerCase()]=Number(c.factor) })
     }catch(e){ /* tabla nueva puede no existir aún */ }
     try{
@@ -447,10 +514,10 @@ function buildReview(){
   rows=(c.items||[]).map(it=>{
     // 1) memoria: si ya asociamos este texto antes, usamos ese insumo directo.
     const ali=aliasMap[norm(it.descripcion)]
-    if(ali && insMap[ali]) return { it, insumoId:ali, factorManual:null, actualizar:true, score:1, aliased:true, nuevo:null }
+    if(ali && insMap[ali]) return { it, insumoId:ali, factorManual:null, actualizar:null, score:1, aliased:true, nuevo:null }
     // 2) si no, matcheo difuso.
     const bm=bestMatch(it.descripcion)
-    return { it, insumoId: bm.score>=0.62?String(bm.id):'', factorManual:null, actualizar:true, score:bm.score, nuevo:null }
+    return { it, insumoId: bm.score>=0.62?String(bm.id):'', factorManual:null, actualizar:null, score:bm.score, nuevo:null }
   })
   document.getElementById('card-capture').classList.add('hide')
   document.getElementById('card-result').classList.remove('hide')
@@ -558,12 +625,26 @@ function calcRow(r){
     return { ins:null, esNuevo:true, precioUnit, unidad, factor:null, costoBase, actual:null, pct:null }
   }
   const ins=insMap[r.insumoId]
-  let factor = r.factorManual!=null ? Number(r.factorManual) : getFactor(r.insumoId, unidad)
+  const fx=factorDe(r, unidad)
+  let factor = fx.f
   let costoBase=null
   if(ins && factor && factor>0) costoBase = precioUnit/factor   // costo s/IVA por unidad base
   const actual = ins? Number(ins.precio)||0 : null
   let pct=null; if(costoBase!=null && actual) pct=(costoBase-actual)/actual*100
-  return { ins, esNuevo:false, precioUnit, unidad, factor, costoBase, actual, pct }
+  const sobre = !!ins && esSobre(r.it.descripcion)
+  const salto = pct!=null && Math.abs(pct)>=SALTO_MAX
+  return { ins, esNuevo:false, precioUnit, unidad, factor, costoBase, actual, pct, fsrc:fx.src, ftxt:fx.txt, sobre, salto }
+}
+
+function fuenteFactor(k,r,base){
+  if(!k.ins || k.factor==null) return ''
+  const u=r.it.unidad||'u'
+  const t = k.fsrc==='producto' ? `✓ conversión recordada para este producto: 1 ${esc(u)} = ${+k.factor.toFixed(4)} ${esc(base)}`
+    : k.fsrc==='desc' ? `📦 leído de la descripción (${esc(k.ftxt)}): 1 ${esc(u)} = ${+k.factor.toFixed(4)} ${esc(base)}`
+    : k.fsrc==='guardado' ? `conversión guardada para este insumo: 1 ${esc(u)} = ${+k.factor.toFixed(4)} ${esc(base)}`
+    : k.fsrc==='manual' ? 'conversión ingresada a mano (se recuerda para este producto)'
+    : ''
+  return t ? `<p class="muted" style="margin:4px 0 0;font-size:12px">${t}</p>` : ''
 }
 
 function renderItems(){
@@ -574,12 +655,14 @@ function renderItems(){
   rows.forEach((r,idx)=>{
     const k=calcRow(r)
     const base = k.ins? baseUnit(k.ins):''
-    const needFactor = k.ins && (k.factor==null)
+    const needFactor = k.ins && (k.factor==null) && !k.sobre
     const alert = k.pct!=null && Math.abs(k.pct)>=umbral
-    const cls='it'+(alert?' alert':'')
+    const cls='it'+(alert||k.salto?' alert':'')
     let badge = k.esNuevo?'<span class="badge b-new">insumo nuevo</span>'
       : (!k.ins)?'<span class="badge b-new">sin vincular</span>'
+      : k.sobre?'<span class="badge b-warn">sobres: no cambia el costo</span>'
       : needFactor?'<span class="badge b-warn">falta conversión</span>'
+      : k.salto?`<span class="badge b-alert">⚠ ${k.pct>0?'+':''}${k.pct.toFixed(0)}% · revisá la conversión</span>`
       : alert?`<span class="badge b-alert">⚠ ${k.pct>0?'+':''}${k.pct.toFixed(1)}%</span>`
       : r.aliased?'<span class="badge b-ok">✓ recordado</span>'
       : '<span class="badge b-ok">ok</span>'
@@ -609,8 +692,11 @@ function renderItems(){
         <div><label>Conversión: 1 ${r.it.unidad||'u'} = ? ${base}</label><input type="number" step="any" value="${k.factor??''}" placeholder="ej. 20" onchange="upd(${idx},'factor',this.value)"></div>
         <div style="display:flex;align-items:flex-end"><span class="muted">${k.factor?('→ costo/'+base+' '+fmt$(k.costoBase)):'ingresá cuántos '+base+' trae'}</span></div>
       </div>`}
+      ${fuenteFactor(k,r,base)}
       <div class="costline"><span>Costo actual: <b>${fmt$(k.actual)}</b>/${base}</span><span>Nuevo: <b>${k.costoBase!=null?fmt$(k.costoBase):'—'}</b> ${k.pct!=null?`<span class="${k.pct>0?'pct-up':'pct-dn'}">(${k.pct>0?'+':''}${k.pct.toFixed(1)}%)</span>`:''}</span></div>
-      <div class="chk"><input type="checkbox" ${r.actualizar&&k.costoBase!=null?'checked':''} ${k.costoBase==null?'disabled':''} onchange="upd(${idx},'actualizar',this.checked)"><label style="margin:0">Actualizar el costo de este insumo</label></div>`
+      ${k.sobre&&r.actualizar==null?'<p class="muted" style="margin:4px 0 0;font-size:12px">Sobres individuales: el costo de recetas sale del pack grande. Tildalo solo si querés pisarlo igual.</p>':''}
+      ${k.salto&&!k.sobre&&r.actualizar==null?`<p style="margin:4px 0 0;font-size:12px;color:var(--rojo)">El costo cambiaría ${k.pct>0?'+':''}${k.pct.toFixed(0)}%. Casi siempre es la conversión (¿es un paquete/caja?). Corregila arriba; si el precio es real, tildá para actualizar.</p>`:''}
+      <div class="chk"><input type="checkbox" ${aplicaCosto(r,k)?'checked':''} ${k.costoBase==null?'disabled':''} onchange="upd(${idx},'actualizar',this.checked)"><label style="margin:0">Actualizar el costo de este insumo</label></div>`
     } else {
       bottom='<p class="muted" style="margin-top:8px">Se registra como gasto en el cash flow. Si es un insumo, vinculá uno o creá uno nuevo.</p>'
     }
@@ -640,10 +726,11 @@ function upd(idx,campo,val){
   if(campo==='insumoId'){
     if(val==='__new__'){ r.nuevo=nuevoDraft(r); r.insumoId='' }
     else { r.insumoId=val; r.factorManual=null; r.nuevo=null }
+    r.actualizar=null
   }
-  else if(campo==='factor'){ r.factorManual=val===''?null:Number(val) }
+  else if(campo==='factor'){ r.factorManual=val===''?null:Number(val); r.actualizar=null }
   else if(campo==='actualizar'){ r.actualizar=val }
-  else { r.it[campo]= (campo==='cantidad'||campo==='precio_unit')? (val===''?null:Number(val)) : val; if(campo==='cantidad'||campo==='precio_unit'){ r.it.total=null; r.it.subtotal_neto=null } if(campo==='unidad') r.factorManual=null }
+  else { r.it[campo]= (campo==='cantidad'||campo==='precio_unit')? (val===''?null:Number(val)) : val; if(campo==='cantidad'||campo==='precio_unit'){ r.it.total=null; r.it.subtotal_neto=null } if(campo==='unidad') r.factorManual=null; if(campo==='unidad'||campo==='precio_unit') r.actualizar=null }
   renderItems()
 }
 function nuevoDraft(r){
@@ -688,7 +775,7 @@ function renderPickerList(q){
 function renderResumen(){
   const umbral=Number(document.getElementById('umbral').value)||0
   let upd=0,alerts=0,altas=0,sinVinc=0,totalGasto=0
-  rows.forEach(r=>{ const k=calcRow(r); if(k.esNuevo){ if(k.costoBase!=null) altas++ } else if(!k.ins){ sinVinc++ } else if(r.actualizar&&k.costoBase!=null){ upd++ } if(k.pct!=null&&Math.abs(k.pct)>=umbral) alerts++; totalGasto+=rowTotal(r) })
+  rows.forEach(r=>{ const k=calcRow(r); if(k.esNuevo){ if(k.costoBase!=null) altas++ } else if(!k.ins){ sinVinc++ } else if(aplicaCosto(r,k)){ upd++ } if(k.pct!=null&&Math.abs(k.pct)>=umbral) alerts++; totalGasto+=rowTotal(r) })
   document.getElementById('resumen').innerHTML=`
     <div class="s"><b>${upd}</b><span>costos a actualizar</span></div>
     <div class="s"><b>${altas}</b><span>insumos nuevos</span></div>
@@ -749,7 +836,7 @@ async function confirmar(){
     for(const r of rows){
       const creado = r._creado!=null
       const k=calcRow(r)
-      const aplicar = !creado && r.actualizar && k.ins && k.costoBase!=null
+      const aplicar = !creado && aplicaCosto(r,k)
       const snRow=rowNeto(r)
       const ivaRow=fiscal? Math.max(0, rowTotal(r)-rowNeto(r)) : 0
       items.push({ compra_id:compraId, descripcion:r.it.descripcion, insumo_id:r.insumoId||null, cantidad:Number(r.it.cantidad)||null, unidad:r.it.unidad, precio_unit:Number(r.it.precio_unit)||null, iva_pct:Number(r.it.iva_pct)||0, subtotal_neto:snRow, iva:ivaRow, subtotal_total:rowTotal(r), factor_conversion:creado?null:k.factor, costo_base_aplicado:creado?r._creado:(aplicar?k.costoBase:null), actualizo_costo:!!(creado||aplicar) })
@@ -757,13 +844,19 @@ async function confirmar(){
       // memoria global: recordar la asociación de este texto con el insumo elegido (incluye altas)
       const dnorm=norm(r.it.descripcion)
       if(dnorm && r.insumoId && insMap[r.insumoId]){ aliasObj[dnorm]={ alias:dnorm, insumo_id:r.insumoId }; aliasMap[dnorm]=r.insumoId }
+      // v8.4: la conversión que pusiste a mano se recuerda para ESTE producto (no para todo el insumo)
+      if(!creado && dnorm && k.ins && k.fsrc==='manual' && k.factor>0){
+        convNuevas.push({ insumo_id:r.insumoId, nombre_compra:'@'+dnorm, factor:k.factor })
+        ;(conversiones[r.insumoId]=conversiones[r.insumoId]||{})['@'+dnorm]=k.factor
+      }
       if(aplicar){
         await sbPatch('insumos','id=eq.'+encodeURIComponent(r.insumoId),{ precio:k.costoBase })
         hist.push({ insumo_id:r.insumoId, nombre_insumo:k.ins.nombre, precio_anterior:k.actual, precio_nuevo:k.costoBase, pct_cambio:k.pct, compra_id:compraId, origen:'factura', usuario })
         insMap[r.insumoId].precio=k.costoBase
         actualizados++
         const u=normU(r.it.unidad), base=normU(baseUnit(k.ins))
-        if(u && u!==base && !(CONV_STD[u]&&CONV_STD[u][base]!=null) && k.factor) convNuevas.push({ insumo_id:r.insumoId, nombre_compra:u, factor:k.factor })
+        // por insumo solo para unidades que no son envases (los envases se recuerdan por producto, arriba)
+        if(u && u!==base && !ENVASES.has(u) && !(CONV_STD[u]&&CONV_STD[u][base]!=null) && k.factor && k.fsrc==='manual') convNuevas.push({ insumo_id:r.insumoId, nombre_compra:u, factor:k.factor })
       }
     }
     // Inserciones agrupadas, cada una marcada para no repetir si hubo que reintentar tras un corte.
