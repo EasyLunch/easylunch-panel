@@ -114,6 +114,7 @@ select.st-sel{border:1px solid var(--line);border-radius:8px;padding:4px 6px;bac
     <div class="nav-g">Operación</div>
     <button class="nav on" data-v="pedidos">Pedidos</button>
     <div class="nav-g">Catálogo</div>
+    <button class="nav" data-v="entradas">Entradas</button>
     <button class="nav" data-v="platos">Platos principales</button>
     <button class="nav" data-v="guarniciones">Guarniciones</button>
     <button class="nav" data-v="postres">Postres</button>
@@ -382,20 +383,23 @@ VIEWS.facturacion = async () => {
 
 /* ---------------- PLATOS ---------------- */
 function listaPlatos(t){
-  const tit = t==='postre' ? 'Postres' : 'Platos principales';
+  const TT = { principal:['Platos principales','plato','platos'], entrada:['Entradas','entrada','entradas'], postre:['Postres','postre','postres'] }[t];
+  const tit = TT[0];
   const ls = D.platos.filter(p => (p.tipo||'principal')===t);
   $('#main').innerHTML = `
-    <div class="head"><div><div class="eyebrow">Catálogo</div><h1>${tit}</h1></div><button class="btn" id="nuevo">+ ${t==='postre'?'Nuevo postre':'Nuevo plato'}</button></div>
+    <div class="head"><div><div class="eyebrow">Catálogo</div><h1>${tit}</h1></div><button class="btn" id="nuevo">+ ${t==='principal'?'Nuevo plato':(t==='entrada'?'Nueva entrada':'Nuevo postre')}</button></div>
     ${ls.length ? `<div class="plist">${ls.map(p => { const nE=D.ep.filter(x=>x.plato_id===p.id).length, nG=D.pg.filter(x=>x.plato_id===p.id).length;
       return `<div class="pcard" data-id="${p.id}"><div class="ph" style="${p.foto_url?`background-image:url('${esc(p.foto_url)}')`:''}">${p.foto_url?'':'Sin foto'}</div>
         <div class="b"><div style="display:flex;justify-content:space-between;gap:8px"><h3>${esc(p.nombre)}</h3>${p.activo?'':'<span class="st off">Inactivo</span>'}</div>
         <div class="muted" style="font-size:12px">${t==='principal'?nG+' guarnición(es) · ':''}${nE} empresa(s) · ${money(p.precio)}</div></div></div>`; }).join('')}</div>`
-      : `<div class="empty">Todavía no hay ${t==='postre'?'postres':'platos'}. Creá el primero.</div>`}`;
+      : `<div class="empty">Todavía no hay ${TT[2]}. ${t==='entrada'?'Creá la primera.':'Creá el primero.'}</div>`}`;
   $('#nuevo').onclick = () => editPlato(null, t);
   $$('.pcard').forEach(c => c.onclick = () => editPlato(c.dataset.id));
 }
 VIEWS.platos  = () => listaPlatos('principal');
 VIEWS.postres = () => listaPlatos('postre');
+VIEWS.entradas = () => listaPlatos('entrada');
+const VISTA_TIPO = t => ({ postre:'postres', entrada:'entradas' })[t] || 'platos';
 
 async function comprimir(file, max=1600){
   const img = await new Promise((ok, bad) => { const i=new Image(); i.onload=()=>ok(i); i.onerror=bad; i.src=URL.createObjectURL(file); });
@@ -413,20 +417,20 @@ async function subirFoto(file, carpeta){
 
 function editPlato(id, tipoNuevo){
   const p = D.platos.find(x=>x.id===id) || { activo:true, orden:0, tipo:tipoNuevo||'principal' };
-  const vistaVolver = () => go((p.tipo||'principal')==='postre' ? 'postres' : 'platos');
+  const vistaVolver = () => go(VISTA_TIPO(p.tipo||'principal'));
   const gSel = new Set(D.pg.filter(x=>x.plato_id===id).map(x=>x.guarnicion_id));
   const eSel = new Set(D.ep.filter(x=>x.plato_id===id).map(x=>x.empresa_id));
   let foto = p.foto_url || '';
   const v = k => esc(p[k] ?? '');
   openModal(`
-    <h2>${id ? 'Editar' : 'Nuevo'} ${p.tipo==='postre'?'postre':'plato'}</h2>
+    <h2>${p.tipo==='entrada' ? (id ? 'Editar entrada' : 'Nueva entrada') : `${id ? 'Editar' : 'Nuevo'} ${p.tipo==='postre'?'postre':'plato'}`}</h2>
     <div class="photo field"><div class="ph" id="fPh" style="${foto?`background-image:url('${esc(foto)}')`:''}">${foto?'':'Sin foto'}</div>
       <div><label class="btn ghost" style="display:inline-block">Subir foto (plato con guarnición)<input type="file" accept="image/*" id="fFile" hidden></label>
       <div class="muted" style="font-size:12px;margin-top:6px">Se comprime automáticamente. Ideal horizontal 4:3.</div>
       ${foto?'<button class="btn small danger" id="fDel" style="margin-top:6px">Quitar foto</button>':''}</div></div>
     <div class="row">
       <div class="field" style="grid-column:span 2"><label>Nombre *</label><input class="input" id="p_nombre" value="${v('nombre')}"></div>
-      <div class="field"><label>Tipo</label><select class="input" id="p_tipo"><option value="principal" ${(p.tipo||'principal')==='principal'?'selected':''}>Plato principal</option><option value="postre" ${p.tipo==='postre'?'selected':''}>Postre</option></select></div>
+      <div class="field"><label>Tipo</label><select class="input" id="p_tipo"><option value="entrada" ${p.tipo==='entrada'?'selected':''}>Entrada</option><option value="principal" ${(p.tipo||'principal')==='principal'?'selected':''}>Plato principal</option><option value="postre" ${p.tipo==='postre'?'selected':''}>Postre</option></select></div>
       <div class="field"><label>Proteína</label><select class="input" id="p_proteina"><option value="">—</option>${PROTEINAS.map(x=>`<option ${p.proteina===x?'selected':''}>${x}</option>`).join('')}</select></div>
     </div>
     <div class="field"><label>Subtítulo</label><input class="input" id="p_subtitulo" value="${v('subtitulo')}" placeholder="Ej: Cocción lenta 12 horas"></div>
@@ -491,7 +495,7 @@ function editPlato(id, tipoNuevo){
       const quitar = [...eSel].filter(e=>!want.has(e)), agregar = [...want].filter(e=>!eSel.has(e));
       if (quitar.length) await q(sb.from('gourmet_empresa_platos').delete().eq('plato_id', pid).in('empresa_id', quitar));
       if (agregar.length) await q(sb.from('gourmet_empresa_platos').insert(agregar.map(e=>({ empresa_id:e, plato_id:pid }))));
-      toast('Guardado'); closeModal(); await loadBase(); go(row.tipo==='postre' ? 'postres' : 'platos');
+      toast('Guardado'); closeModal(); await loadBase(); go(VISTA_TIPO(row.tipo));
     } catch(_) { $('#pSave').disabled = false; }
   };
 }

@@ -431,7 +431,7 @@ function renderMenu(){
         ${p.precio!=null?`<span class="price">${money(p.precio)}</span>`:''}</div>
         <button class="btn ghost" type="button">${q?'Agregar otro':'Seleccionar'}</button>
       </div></article>`; };
-  const secciones = [['principal','Platos principales'],['postre','Postres caseros']]
+  const secciones = [['entrada','Entradas'],['principal','Platos principales'],['postre','Postres caseros']]
     .map(([t,tit]) => [tit, ps.filter(p => (p.tipo||'principal')===t)]).filter(x => x[1].length);
   $('#menu').innerHTML = secciones.map(([tit, lista]) => `<h3 class="sec-head">${tit}</h3><div class="grid">${lista.map(card).join('')}</div>`).join('');
 

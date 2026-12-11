@@ -168,7 +168,8 @@ async function cargar(){
 function fatal(msg){ $('#main').innerHTML = `<div class="center"><h3 style="color:#333;margin-bottom:6px">No se puede pedir</h3>${esc(msg)}</div>`; $('#bar').hidden = true; }
 
 const MAXQ = 20;
-const principales = () => S.menu.platos.filter(p => p.tipo !== 'postre');
+const principales = () => S.menu.platos.filter(p => p.tipo !== 'postre' && p.tipo !== 'entrada');
+const entradas = () => S.menu.platos.filter(p => p.tipo === 'entrada');
 const postres = () => S.menu.platos.filter(p => p.tipo === 'postre');
 const byId = id => S.menu.platos.find(p => p.id === id);
 const fCorta = s => { const d = pd(s); return `${DIAS[d.getDay()]} ${d.getDate()}`; };
@@ -182,8 +183,10 @@ const tiene = f => unidades(f) > 0;
 const diasConPedido = () => S.menu.fechas.map(f => f.fecha).filter(tiene);
 const nombreLinea = l => { const p = byId(l.pid), g = l.gid && p && p.guarniciones.find(x => x.id === l.gid); return (p ? p.nombre : '') + (g ? ' con ' + g.nombre : ''); };
 function textoDia(f){
-  const ls = lineas(f), pr = ls.filter(l => byId(l.pid)?.tipo !== 'postre').reduce((a, l) => a + l.n, 0), po = ls.filter(l => byId(l.pid)?.tipo === 'postre').reduce((a, l) => a + l.n, 0);
-  return [pr ? `${pr} plato${pr > 1 ? 's' : ''}` : '', po ? `${po} postre${po > 1 ? 's' : ''}` : ''].filter(Boolean).join(' y ');
+  const ls = lineas(f), cuenta = t => ls.filter(l => (byId(l.pid)?.tipo || 'principal') === t).reduce((a, l) => a + l.n, 0);
+  const en = cuenta('entrada'), pr = cuenta('principal'), po = cuenta('postre');
+  const partes = [en ? `${en} entrada${en > 1 ? 's' : ''}` : '', pr ? `${pr} plato${pr > 1 ? 's' : ''}` : '', po ? `${po} postre${po > 1 ? 's' : ''}` : ''].filter(Boolean);
+  return partes.length > 1 ? partes.slice(0, -1).join(', ') + ' y ' + partes[partes.length - 1] : partes.join('');
 }
 function setQ(k, n){
   const c = cur(); n = Math.max(0, Math.min(MAXQ, n));
@@ -193,8 +196,17 @@ function setQ(k, n){
 }
 const stepper = (k, n) => `<div class="st ${n?'on':''}" data-k="${k}"><button type="button" data-d="-1" ${n?'':'disabled'} aria-label="Menos">−</button><span>${n}</span><button type="button" data-d="1" ${n>=MAXQ?'disabled':''} aria-label="Más">+</button></div>`;
 
+/** Tarjeta de entrada o postre: sin guarnición, solo cantidad. */
+function tarjetaSimple(p, f){
+  const k = p.id + '|', n = qOf(f, k);
+  return `<div class="card ${n?'on':''}">
+        <div class="ph" style="${p.foto_url?`background-image:url('${esc(p.foto_url)}')`:''}">${p.foto_url?'':'Easy Lunch'}</div>${n?`<span class="qb">${n}</span>`:''}
+        <div class="cb"><h3>${esc(p.nombre)}</h3>${p.descripcion?`<p>${esc(p.descripcion)}</p>`:''}${stepper(k, n)}</div></div>`;
+}
+
 function render(){
-  const m = S.menu, ps = principales(), qs = postres(), dia = fCorta(S.fecha), f = S.fecha, ls = lineas(f);
+  const m = S.menu, es = entradas(), ps = principales(), qs = postres(), dia = fCorta(S.fecha), f = S.fecha, ls = lineas(f);
+  let paso = 3; const nEnt = es.length ? paso++ : 0, nPla = ps.length ? paso++ : 0, nPos = qs.length ? paso++ : 0, nPara = paso;
   $('#main').innerHTML = `
     ${S.err ? `<div class="err">${S.err}</div>` : ''}
     <section class="step"><h2><i>1</i>Tus datos</h2>
@@ -207,7 +219,11 @@ function render(){
       <div class="dates">${m.fechas.map(x => { const d = pd(x.fecha), u = unidades(x.fecha); return `<button type="button" class="date ${x.fecha===f?'on':''} ${u?'has':''}" data-f="${x.fecha}">${u?`<em class="dn">${u}</em>`:''}<small>${MESES[d.getMonth()].slice(0,3)}</small><b>${d.getDate()}</b><span>${DIAS[d.getDay()]}</span></button>`; }).join('')}</div>
       <div class="hint">Podés pedir para uno o varios días: elegí el día, armá el pedido y, si querés, pasá a otro día. Se puede pedir hasta las ${esc(m.hora_corte)} hs del día anterior a la entrega.</div></section>
 
-    ${ps.length ? `<section class="step" id="secPlato"><h2><i>3</i>Platos para el ${esc(dia)}</h2>
+    ${es.length ? `<section class="step" id="secEntradas"><h2><i>${nEnt}</i>Entradas para el ${esc(dia)} <small>(opcional)</small></h2>
+      <div class="grid">${es.map(p => tarjetaSimple(p, f)).join('')}</div>
+    </section>` : ''}
+
+    ${ps.length ? `<section class="step" id="secPlato"><h2><i>${nPla}</i>Platos para el ${esc(dia)}</h2>
       <div class="hint" style="margin:-4px 0 12px">Tocá un plato y poné cuántos querés de cada guarnición.</div>
       ${ps.map(p => { const t = totPlato(f, p.id), abierto = S.open[p.id] || t > 0, gs = p.guarniciones;
         return `<div class="pl ${t?'on':''}">
@@ -219,13 +235,11 @@ function render(){
         </div>`; }).join('')}
     </section>` : ''}
 
-    ${qs.length ? `<section class="step"><h2><i>${ps.length?4:3}</i>Postres para el ${esc(dia)} <small>(opcional)</small></h2>
-      <div class="grid" id="gPostres">${qs.map(p => { const k = p.id + '|', n = qOf(f, k); return `<div class="card ${n?'on':''}">
-        <div class="ph" style="${p.foto_url?`background-image:url('${esc(p.foto_url)}')`:''}">${p.foto_url?'':'Easy Lunch'}</div>${n?`<span class="qb">${n}</span>`:''}
-        <div class="cb"><h3>${esc(p.nombre)}</h3>${p.descripcion?`<p>${esc(p.descripcion)}</p>`:''}${stepper(k, n)}</div></div>`; }).join('')}</div>
+    ${qs.length ? `<section class="step"><h2><i>${nPos}</i>Postres para el ${esc(dia)} <small>(opcional)</small></h2>
+      <div class="grid" id="gPostres">${qs.map(p => tarjetaSimple(p, f)).join('')}</div>
     </section>` : ''}
 
-    ${ls.length ? `<section class="step"><h2><i>${(ps.length?1:0)+(qs.length?1:0)+3}</i>¿Para quién es cada uno? <small>(opcional)</small></h2>
+    ${ls.length ? `<section class="step"><h2><i>${nPara}</i>¿Para quién es cada uno? <small>(opcional)</small></h2>
       <div class="hint" style="margin:-4px 0 12px">Si lo dejás vacío, va a tu nombre.</div>
       <div class="who">${ls.flatMap(l => Array.from({ length:l.n }, (_, i) => `<label class="w"><span>${esc(nombreLinea(l))}${l.n > 1 ? ` <small>(${i+1} de ${l.n})</small>` : ''}</span><input class="input para" data-k="${l.k}" data-i="${i}" placeholder="${esc((S.nombre + ' ' + S.apellido).trim() || 'Nombre')}" value="${esc((cur().paras[l.k] || [])[i] || '')}"></label>`)).join('')}</div>
       <div style="text-align:center;margin-top:14px"><button type="button" class="nopost" id="borrarDia">Vaciar el pedido del ${esc(dia)}</button></div>
@@ -233,7 +247,7 @@ function render(){
 
   $('#nom').oninput = e => { S.nombre = e.target.value; resumen(); };
   $('#ape').oninput = e => { S.apellido = e.target.value; resumen(); };
-  document.querySelectorAll('.date').forEach(b => b.onclick = () => { S.fecha = b.dataset.f; S.err = ''; render(); $('#secPlato')?.scrollIntoView({ behavior:'smooth', block:'start' }); });
+  document.querySelectorAll('.date').forEach(b => b.onclick = () => { S.fecha = b.dataset.f; S.err = ''; render(); ($('#secEntradas') || $('#secPlato'))?.scrollIntoView({ behavior:'smooth', block:'start' }); });
   document.querySelectorAll('.pl-h').forEach(b => b.onclick = () => { const id = b.dataset.p; if (totPlato(S.fecha, id)) return; S.open[id] = !S.open[id]; render(); });
   document.querySelectorAll('.st button').forEach(b => b.onclick = e => { e.stopPropagation(); const k = b.parentElement.dataset.k; setQ(k, qOf(S.fecha, k) + Number(b.dataset.d)); const y = window.scrollY; render(); window.scrollTo(0, y); });
   document.querySelectorAll('.para').forEach(inp => inp.oninput = () => { const c = cur(); (c.paras[inp.dataset.k] = c.paras[inp.dataset.k] || [])[+inp.dataset.i] = inp.value; });
@@ -245,7 +259,7 @@ function render(){
 function faltante(){
   if (S.nombre.trim().length < 2) return 'Completá tu nombre';
   if (S.apellido.trim().length < 2) return 'Completá tu apellido';
-  if (!diasConPedido().length) return principales().length ? 'Elegí al menos un plato' : 'Elegí al menos un postre';
+  if (!diasConPedido().length) return principales().length ? 'Elegí al menos un plato' : (entradas().length ? 'Elegí al menos una entrada' : 'Elegí al menos un postre');
   return '';
 }
 function resumen(){
