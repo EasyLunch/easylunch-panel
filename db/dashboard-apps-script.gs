@@ -127,7 +127,7 @@ function dashPublicarTramo_(desde, hasta, conEmpresas, ctx) {
 
   // 2) Cambios cargados (historial): por el día afectado
   const prueba = empresasPrueba_();
-  const cambios = [];
+  const cambios = [], idsVistos = {};
   ctx.mods.forEach(function (m) {
     if (m.tipo === TIPOS.PAGO) return;
     const f = m.fechaBaja || m.fechaAlta;
@@ -138,8 +138,11 @@ function dashPublicarTramo_(desde, hasta, conEmpresas, ctx) {
     const empId = String(pe.idEmpresa || m.idEmpresa || idPorNombre[norm_(empNom)] || '').replace(/^'/, '');
     if (!empId) return;
     const ck = creadoKey_(m.creado);
+    // dos cambios guardados en el mismo segundo pueden tener el mismo ID: se distinguen con un sufijo
+    let idC = String(m.id);
+    if (idsVistos[idC]) idC += '_' + (++idsVistos[m.id]); else idsVistos[idC] = 1;
     cambios.push({
-      id: m.id, cr: ck ? ck.replace(' ', 'T') + ':00-03:00' : '', f: f, e: empId, u: String(m.idUsuario || ''),
+      id: idC, cr: ck ? ck.replace(' ', 'T') + ':00-03:00' : '', f: f, e: empId, u: String(m.idUsuario || ''),
       p: ((pe.nombre || m.nombre || '') + ' ' + (pe.apellido || m.apellido || '')).trim(),
       t: m.tipo, det: dashDetalle_(m),
       s: m.tipo === TIPOS.CAMBIO_SEDE ? String(m.idSedeDestino || idPorNombre[norm_(m.sedeDestino)] || '').replace(/^'/, '') : '',

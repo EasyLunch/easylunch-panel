@@ -401,7 +401,7 @@ begin
 
   if p_empresas is not null and jsonb_typeof(p_empresas) = 'array' and jsonb_array_length(p_empresas) > 0 then
     insert into public.dash_empresas(id, nombre, grupo, empleados, prueba, actualizado)
-    select x->>'id', coalesce(x->>'n', ''), coalesce(x->>'g', ''), coalesce((x->>'emp')::int, 0), coalesce((x->>'pr')::boolean, false), now()
+    select distinct on (x->>'id') x->>'id', coalesce(x->>'n', ''), coalesce(x->>'g', ''), coalesce((x->>'emp')::int, 0), coalesce((x->>'pr')::boolean, false), now()
       from jsonb_array_elements(p_empresas) x where coalesce(x->>'id', '') <> ''
     on conflict (id) do update set nombre = excluded.nombre, grupo = excluded.grupo, empleados = excluded.empleados,
       prueba = excluded.prueba, actualizado = now();
@@ -418,7 +418,7 @@ begin
 
   delete from public.dash_cambios where fecha between p_desde and p_hasta;
   insert into public.dash_cambios(id, creado, fecha, emp_id, uid, persona, tipo, detalle, sede_id, sede, origen)
-  select x->>'id', nullif(x->>'cr', '')::timestamptz, (x->>'f')::date, coalesce(x->>'e', ''), coalesce(x->>'u', ''),
+  select distinct on (x->>'id') x->>'id', nullif(x->>'cr', '')::timestamptz, (x->>'f')::date, coalesce(x->>'e', ''), coalesce(x->>'u', ''),
          coalesce(x->>'p', ''), coalesce(x->>'t', ''), coalesce(x->>'det', ''), coalesce(x->>'s', ''), coalesce(x->>'sn', ''),
          coalesce(x->>'o', '')
     from jsonb_array_elements(coalesce(p_cambios, '[]'::jsonb)) x
