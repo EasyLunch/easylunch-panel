@@ -51,7 +51,7 @@
       "schedule": "5 16 * * 1-5"
     }
   ],
-  "rewrites": [
+  "redirects": [
     {
       "source": "/",
       "has": [
@@ -60,7 +60,19 @@
           "value": "empresa.easylunch.com.ar"
         }
       ],
-      "destination": "/clientes.html"
+      "destination": "/clientes.html",
+      "permanent": false
+    },
+    {
+      "source": "/index.html",
+      "has": [
+        {
+          "type": "host",
+          "value": "empresa.easylunch.com.ar"
+        }
+      ],
+      "destination": "/clientes.html",
+      "permanent": false
     }
   ]
 }
