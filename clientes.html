@@ -99,7 +99,9 @@ a{color:var(--verde-2)}
 .seg button:not(.on):hover{background:rgba(255,255,255,.1)}
 .fechas{display:inline-flex;gap:6px;align-items:center;color:#d1fae5;font-size:12px}
 .fechas input,.hero select{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);color:#fff;border-radius:9px;padding:5px 8px;font-size:12.5px;color-scheme:dark}
-.hero select option{color:var(--tinta)}
+.hero select option,.hero select optgroup{color:#0f172a;background:#fff}
+.hero select{color-scheme:light;color:#fff}
+.hero select:focus{outline:2px solid #86efac;outline-offset:1px}
 
 main{max-width:1320px;margin:-64px auto 0;padding:0 24px 60px;position:relative}
 .tabs{display:flex;gap:4px;background:#fff;border:1px solid var(--borde);border-radius:14px;padding:5px;box-shadow:var(--sombra);margin-bottom:18px;overflow-x:auto}
