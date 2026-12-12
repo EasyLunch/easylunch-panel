@@ -153,7 +153,7 @@ function armar(d) {
   cont.innerHTML = h;
 
   // tiempos de cada escena
-  var dur = { e1: 4.2, e2: 4.6, e3: 4.8, e4: 4.4, e5: 5.0, e6: 4.6 };
+  var dur = { e1: 5.0, e2: 8.0, e3: 8.0, e4: 8.0, e5: 10.5, e6: 7.5 };
   ESC = []; var t0 = 0;
   ['e1', 'e2', 'e3', 'e4', 'e5', 'e6'].forEach(function (id) {
     var el = document.getElementById(id); if (!el) return;
@@ -268,7 +268,7 @@ function render(t) {
       [0, 1, 2].forEach(function (i) { var f = q(el, '[data-fila="' + i + '"]'); var pf = seg(lt, 1.2 + i * .3, 1.7 + i * .3); setS(f, eo(pf), 0); if (f) f.style.transform = 'translateX(' + (-40 * (1 - eo(pf))) + 'px)'; });
       setS(q(el, '[data-k=auto]'), eo(seg(lt, 2.3, 2.8)), 10 * (1 - eo(seg(lt, 2.3, 2.8))));
     } else if (E.id === 'e5') {
-      [0, 1, 2].forEach(function (i) { var c = q(el, '[data-card="' + i + '"]'); var pc2 = seg(lt, .5 + i * .55, 1.1 + i * .55); setS(c, cl(pc2 * 2), 0, .7 + .3 * eb(pc2)); });
+      [0, 1, 2].forEach(function (i) { var c = q(el, '[data-card="' + i + '"]'); var pc2 = seg(lt, .5 + i * 2.0, 1.1 + i * 2.0); setS(c, cl(pc2 * 2), 0, .7 + .3 * eb(pc2)); });
     } else if (E.id === 'e6') {
       setS(q(el, '[data-k=t6]'), eo(seg(lt, 1.0, 1.6)), 0, .8 + .2 * eb(seg(lt, 1.0, 1.6)));
       setS(q(el, '[data-k=f6]'), eo(seg(lt, 1.8, 2.3)), 0);
