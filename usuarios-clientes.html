@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Usuarios de clientes · Easy Lunch</title><link rel="icon" type="image/png" href="/icons/usuarios.png"><link rel="apple-touch-icon" href="/icons/usuarios.png">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f3f4f6;color:#111827;min-height:100vh}
+button,input,select,textarea{font:inherit;color:inherit}
+header{background:white;border-bottom:1px solid #e5e7eb;padding:14px 40px;display:flex;align-items:center;gap:14px}
+.volver{margin-left:auto;background:#f3f4f6;color:#374151;border:1px solid #e5e7eb;border-radius:8px;padding:8px 16px;font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}
+.volver:hover{border-color:#16a34a;color:#15803d}
+main{max-width:1150px;margin:0 auto;padding:40px 40px 60px}
+.badge{display:inline-flex;align-items:center;gap:7px;background:#dcfce7;color:#15803d;font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;padding:4px 12px;border-radius:20px;margin-bottom:14px}
+.badge::before{content:'';width:7px;height:7px;background:#16a34a;border-radius:50%}
+h1{font-size:30px;font-weight:800;color:#0f172a;line-height:1.15;margin-bottom:8px}
+.subtitle{color:#6b7280;font-size:14px;margin-bottom:22px;line-height:1.5;max-width:760px}
+.estado{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+.estado div{background:white;border:1px solid #f1f5f9;border-radius:12px;padding:12px 14px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.estado b{display:block;font-size:18px;font-weight:800;color:#0f172a}
+.estado span{font-size:12px;color:#6b7280}
+.barra{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.buscar{flex:1;min-width:200px;padding:10px 13px;border:1px solid #e5e7eb;border-radius:8px;font-size:14px;outline:none;background:white}
+.buscar:focus,select:focus{border-color:#16a34a}
+select{padding:9px 12px;border:1px solid #e5e7eb;border-radius:8px;background:white;font-size:13px;outline:none;max-width:280px}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid #e5e7eb;background:white;padding:9px 16px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;transition:all .15s;text-decoration:none;color:#111827}
+.btn:hover{border-color:#16a34a}
+.btn.primario{background:#16a34a;color:white;border-color:#16a34a}
+.btn.primario:hover{background:#15803d}
+.btn.chico{padding:6px 11px;font-size:12px}
+.btn.peligro{color:#dc2626}
+.btn.peligro:hover{border-color:#dc2626;background:#fef2f2}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.lista{background:white;border-radius:14px;border:1px solid #f1f5f9;box-shadow:0 1px 3px rgba(0,0,0,.07);overflow:hidden}
+.fila{display:grid;grid-template-columns:minmax(200px,1.2fr) minmax(220px,2fr) auto;gap:14px;align-items:center;padding:14px 18px;border-top:1px solid #f1f5f9}
+.fila:first-child{border-top:0}
+.fila.baja{background:#fafafa}
+.fila.baja .nom{color:#9ca3af}
+.nom{font-weight:700;font-size:15px;color:#0f172a;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.usr{font-size:12px;color:#6b7280;margin-top:2px;overflow-wrap:anywhere}
+.meta{font-size:11px;color:#9ca3af;margin-top:3px}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:#f3f4f6;color:#4b5563}
+.chip.glob{background:#dbeafe;color:#1e40af}.chip.emp{background:#dcfce7;color:#15803d}.chip.baja{background:#fee2e2;color:#b91c1c}.chip.warn{background:#fff7ed;color:#9a3412}
+.acciones{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.vacio,.cargando{padding:30px;text-align:center;color:#6b7280;font-size:14px}
+.aviso{background:#fef2f2;color:#b91c1c;border-radius:10px;padding:12px 14px;font-size:13px;margin-bottom:14px;display:none;line-height:1.45}
+.aviso.ok{background:#f0fdf4;color:#15803d}
+.fondo{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto;z-index:50}
+.modal{background:white;border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.25);width:100%;max-width:640px;padding:26px}
+.modal h2{font-size:20px;font-weight:800;color:#0f172a;margin-bottom:4px}
+.modal .sub{font-size:13px;color:#6b7280;margin-bottom:18px}
+.campos{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.campo label{font-size:12px;font-weight:600;color:#374151;display:block;margin-bottom:5px}
+.campo input[type=text],.campo input[type=email],.campo textarea{width:100%;padding:10px 13px;border:1px solid #e5e7eb;border-radius:8px;font-size:14px;outline:none}
+.campo input:focus,.campo textarea:focus{border-color:#16a34a}
+.campo .ayuda{font-size:11px;color:#9ca3af;margin-top:4px}
+.pass-fila{display:flex;gap:6px}.pass-fila input{flex:1;min-width:0}
+.tipos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.check{display:flex;gap:9px;align-items:flex-start;font-size:13px;padding:10px 12px;border:1px solid #e5e7eb;border-radius:10px;cursor:pointer;background:white}
+.check input{margin-top:2px;accent-color:#16a34a;width:16px;height:16px;flex:none}
+.check b{display:block;font-size:13px}.check small{color:#6b7280;font-size:12px}
+.check.on{border-color:#86efac;background:#f0fdf4}
+.secc{font-size:11px;font-weight:700;letter-spacing:1px;color:#9ca3af;text-transform:uppercase;margin:16px 0 8px;display:flex;align-items:center;gap:10px}
+.secc .spacer{flex:1}
+.empresas{border:1px solid #e5e7eb;border-radius:10px;max-height:280px;overflow:auto;padding:6px}
+.empresas .g{font-size:11px;font-weight:700;color:#9ca3af;padding:8px 8px 2px;display:flex;justify-content:space-between}
+.empresas .g button{background:none;border:0;color:#16a34a;font-size:11px;font-weight:700;cursor:pointer}
+.empresas label{display:flex;gap:9px;align-items:center;padding:6px 8px;border-radius:7px;font-size:13px;cursor:pointer}
+.empresas label:hover{background:#f0fdf4}
+.empresas label small{margin-left:auto;color:#9ca3af;font-size:11px}
+.empresas input{accent-color:#16a34a;width:15px;height:15px}
+.empresas.bloq{opacity:.5;pointer-events:none}
+.pie{display:flex;gap:8px;align-items:center;margin-top:20px;flex-wrap:wrap}.pie .spacer{flex:1}
+.modal .aviso{margin-top:14px;margin-bottom:0}
+.msg{background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:12px 14px;font-size:13px;white-space:pre-wrap;line-height:1.55;margin-top:10px}
+:focus-visible{outline:2px solid #16a34a;outline-offset:2px}
+@media(max-width:760px){header{padding:12px 16px}main{padding:28px 16px 48px}.fila{grid-template-columns:1fr}.acciones{justify-content:flex-start}.estado{grid-template-columns:1fr 1fr}.campos,.tipos{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <img src="/icons/logo.png" alt="Easy Lunch" style="height:38px">
+  <a class="volver" href="index.html">← Volver al panel</a>
+</header>
+<main>
+  <div class="badge">Solo administradores</div>
+  <h1>Usuarios de clientes</h1>
+  <p class="subtitle">Accesos al <b>tablero de consumos</b> que ven las empresas (<a href="clientes.html" target="_blank">clientes.html</a>). Un usuario de <b>empresa</b> ve solo su empresa; un usuario <b>global</b> ve varias (por ejemplo, todas las sedes de un grupo) o todas.</p>
+
+  <div class="estado" id="estado"></div>
+  <div class="aviso" id="aviso"></div>
+
+  <div class="barra">
+    <input class="buscar" id="buscar" placeholder="Buscar por nombre, email o empresa…">
+    <select id="ver-emp"><option value="">Ver el tablero de una empresa…</option></select>
+    <button class="btn primario" id="nuevo">+ Nuevo usuario</button>
+  </div>
+  <div class="lista" id="lista"><div class="cargando">Cargando…</div></div>
+</main>
+
+<div class="fondo" id="fondo"><div class="modal" id="modal"></div></div>
+
+<script>
+'use strict';
+var SB = 'https://xlwcozznliafhouhqjzl.supabase.co/rest/v1';
+var KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhsd2NvenpubGlhZmhvdWhxanpsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA5NTkwMzAsImV4cCI6MjA5NjUzNTAzMH0.i-GTNnGK_5GMUum_tmUKIiX4NUkmEiJovK_M7BwGFfg';
+var URL_TABLERO = 'https://empresa.easylunch.com.ar';
+var TOKEN = null; try { TOKEN = localStorage.getItem('el_panel_token'); } catch (e) { }
+var D = { usuarios: [], empresas: [] };
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function rpc(fn, args) {
+  return fetch(SB + '/rpc/' + fn, { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args || {}) })
+    .then(function (r) { return r.text().then(function (t) {
+      var d = null; try { d = t ? JSON.parse(t) : null; } catch (e) { }
+      if (!r.ok) throw new Error((d && (d.message || d.hint)) || 'Error ' + r.status);
+      if (d && d.error) throw new Error(d.error);
+      return d;
+    }); });
+}
+function aviso(msg, ok) { var a = $('aviso'); a.textContent = msg || ''; a.className = 'aviso' + (ok ? ' ok' : ''); a.style.display = msg ? 'block' : 'none'; }
+function fecha(ts) { if (!ts) return 'nunca'; var d = new Date(ts); return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit' }) + ' ' + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }); }
+function fk(k) { return k ? k.slice(8, 10) + '/' + k.slice(5, 7) + '/' + k.slice(0, 4) : '—'; }
+function nombreEmp(id) { var e = D.empresas.filter(function (x) { return x.id === id; })[0]; return e ? e.nombre : '#' + id; }
+function generarPass() {
+  var c = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', out = '', a = new Uint32Array(10);
+  crypto.getRandomValues(a); for (var i = 0; i < 10; i++) out += c[a[i] % c.length];
+  return out;
+}
+
+function cargar() {
+  if (!TOKEN) { $('lista').innerHTML = '<div class="vacio">Ingresá primero al <a href="index.html">panel</a> con un usuario administrador.</div>'; return; }
+  return rpc('dash_admin_listar', { p_token: TOKEN }).then(function (r) {
+    D = r; D.usuarios = r.usuarios || []; D.empresas = (r.empresas || []).filter(function (e) { return !e.prueba; });
+    var p = !D.empresas.length ? fetch('/api/gourmet-empresas').then(function (x) { return x.json(); }).then(function (l) {
+      D.empresas = (l || []).map(function (e) { return { id: e.id, nombre: e.nombre, grupo: e.nombre, empleados: 0 }; });
+    }).catch(function () { }) : Promise.resolve();
+    return p.then(function () { pintarEstado(r); pintar(); });
+  }).catch(function (e) {
+    $('lista').innerHTML = '<div class="vacio">' + esc(e.message) + (/administrador|sesi/i.test(e.message) ? ' <a href="index.html">Ir al panel</a>' : '') + '</div>';
+  });
+}
+function pintarEstado(r) {
+  var act = D.usuarios.filter(function (u) { return u.activo; }).length;
+  var ing = D.usuarios.filter(function (u) { return u.ultimo_ingreso && (Date.now() - new Date(u.ultimo_ingreso)) < 30 * 864e5; }).length;
+  $('estado').innerHTML = '<div><b>' + act + '</b><span>usuarios activos</span></div><div><b>' + ing + '</b><span>entraron en los últimos 30 días</span></div>' +
+    '<div><b>' + (r.actualizado ? r.actualizado.slice(8, 10) + '/' + r.actualizado.slice(5, 7) + ' ' + r.actualizado.slice(11) : '—') + '</b><span>última publicación de Modificaciones</span></div>' +
+    '<div><b>' + (r.filas ? Number(r.filas).toLocaleString('es-AR') : '0') + '</b><span>consumos ' + (r.desde_datos ? 'del ' + fk(r.desde_datos) + ' al ' + fk(r.hasta_datos) : '(todavía no se publicó nada)') + '</span></div>';
+  var sel = $('ver-emp');
+  sel.innerHTML = '<option value="">Ver el tablero de una empresa…</option>' + D.empresas.slice().sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); })
+    .map(function (e) { return '<option value="' + esc(e.id) + '">' + esc(e.nombre) + '</option>'; }).join('');
+}
+$('ver-emp').onchange = function () { if (this.value) window.open('clientes.html?ver=' + encodeURIComponent(this.value), '_blank'); this.value = ''; };
+
+function pintar() {
+  var q = $('buscar').value.toLowerCase().trim();
+  var l = D.usuarios.filter(function (u) {
+    if (!q) return true;
+    return (u.nombre + ' ' + u.email + ' ' + (u.empresas || []).map(nombreEmp).join(' ') + ' ' + u.nota).toLowerCase().indexOf(q) >= 0;
+  });
+  if (!l.length) { $('lista').innerHTML = '<div class="vacio">' + (D.usuarios.length ? 'Sin resultados.' : 'Todavía no hay usuarios de clientes. Creá el primero con “+ Nuevo usuario”.') + '</div>'; return; }
+  $('lista').innerHTML = l.map(function (u) {
+    var emps = u.todas ? '<span class="chip glob">Todas las empresas</span>' : (u.empresas || []).map(function (id) { return '<span class="chip">' + esc(nombreEmp(id)) + '</span>'; }).join('');
+    return '<div class="fila' + (u.activo ? '' : ' baja') + '"><div><div class="nom">' + esc(u.nombre || u.email) +
+      '<span class="chip ' + (u.tipo === 'global' ? 'glob' : 'emp') + '">' + (u.tipo === 'global' ? 'Global' : 'Empresa') + '</span>' +
+      (u.activo ? '' : '<span class="chip baja">De baja</span>') + (u.debe_cambiar ? '<span class="chip warn">Nunca cambió la contraseña</span>' : '') + '</div>' +
+      '<div class="usr">' + esc(u.email) + '</div><div class="meta">Último ingreso: ' + fecha(u.ultimo_ingreso) + ' · ' + (u.ingresos || 0) + ' ingresos' + (u.ver_importes ? ' · ve importes' : ' · sin importes') + (u.nota ? ' · ' + esc(u.nota) : '') + '</div></div>' +
+      '<div class="chips">' + (emps || '<span class="chip warn">Sin empresas</span>') + '</div>' +
+      '<div class="acciones"><button class="btn chico" data-a="ver" data-id="' + u.id + '">Ver como</button><button class="btn chico" data-a="editar" data-id="' + u.id + '">Editar</button>' +
+      '<button class="btn chico" data-a="activo" data-id="' + u.id + '">' + (u.activo ? 'Dar de baja' : 'Reactivar') + '</button>' +
+      '<button class="btn chico peligro" data-a="borrar" data-id="' + u.id + '">Borrar</button></div></div>';
+  }).join('');
+}
+$('buscar').oninput = pintar;
+$('lista').onclick = function (e) {
+  var b = e.target.closest('button[data-a]'); if (!b) return;
+  var u = D.usuarios.filter(function (x) { return x.id === b.dataset.id; })[0]; if (!u) return;
+  if (b.dataset.a === 'editar') abrir(u);
+  if (b.dataset.a === 'ver') window.open('clientes.html?ver=' + encodeURIComponent(u.todas ? (D.empresas[0] || {}).id : (u.empresas || [])[0] || ''), '_blank');
+  if (b.dataset.a === 'activo') guardar(u, { p_activo: !u.activo }).then(function () { aviso(u.activo ? 'Usuario dado de baja: ya no puede entrar.' : 'Usuario reactivado.', true); });
+  if (b.dataset.a === 'borrar') {
+    if (!confirm('¿Borrar definitivamente a ' + (u.nombre || u.email) + '? (Conviene más darlo de baja.)')) return;
+    rpc('dash_admin_borrar', { p_token: TOKEN, p_id: u.id }).then(function () { aviso('Usuario borrado.', true); cargar(); }).catch(function (er) { aviso(er.message); });
+  }
+};
+function guardar(u, cambios) {
+  var a = Object.assign({ p_token: TOKEN, p_id: u.id, p_email: u.email, p_nombre: u.nombre, p_pass: '', p_tipo: u.tipo, p_empresas: u.empresas || [], p_todas: u.todas,
+    p_ver_importes: u.ver_importes, p_activo: u.activo, p_nota: u.nota || '' }, cambios || {});
+  return rpc('dash_admin_guardar', a).then(function (r) { return cargar().then(function () { return r; }); }).catch(function (e) { aviso(e.message); throw e; });
+}
+
+// ---------- modal crear / editar ----------
+var M = null;
+function abrir(u) {
+  M = u ? { id: u.id, email: u.email, nombre: u.nombre, tipo: u.tipo, empresas: (u.empresas || []).slice(), todas: u.todas, ver_importes: u.ver_importes, activo: u.activo, nota: u.nota || '', pass: '' }
+        : { id: null, email: '', nombre: '', tipo: 'empresa', empresas: [], todas: false, ver_importes: true, activo: true, nota: '', pass: generarPass() };
+  $('modal').innerHTML = '<h2>' + (u ? 'Editar usuario' : 'Nuevo usuario de cliente') + '</h2><p class="sub">' + (u ? 'Si ponés una contraseña nueva, se le pide cambiarla al entrar.' : 'Va a entrar en ' + esc(URL_TABLERO) + ' con su email.') + '</p>' +
+    '<div class="campos"><div class="campo"><label>Nombre y apellido</label><input type="text" id="m-nombre" value="' + esc(M.nombre) + '" placeholder="Laura Gómez (RRHH)"></div>' +
+    '<div class="campo"><label>Email (es el usuario)</label><input type="email" id="m-email" value="' + esc(M.email) + '" placeholder="rrhh@empresa.com"></div>' +
+    '<div class="campo"><label>' + (u ? 'Contraseña nueva (opcional)' : 'Contraseña inicial') + '</label><div class="pass-fila"><input type="text" id="m-pass" value="' + esc(M.pass) + '" placeholder="' + (u ? 'Dejar vacío para no cambiarla' : '') + '"><button class="btn chico" id="m-gen" type="button">Generar</button></div><div class="ayuda">Mínimo 8 caracteres. Al entrar la primera vez elige una propia.</div></div>' +
+    '<div class="campo"><label>Nota interna (opcional)</label><input type="text" id="m-nota" value="' + esc(M.nota) + '" placeholder="Ej.: gerente de RRHH, pidió acceso por mail"></div></div>' +
+    '<div class="secc">Tipo de usuario</div><div class="tipos">' +
+    '<label class="check" data-tipo="empresa"><input type="radio" name="tipo" value="empresa"><span><b>Empresa</b><small>Ve solo una empresa (por ejemplo, el administrador que figura en el sistema).</small></span></label>' +
+    '<label class="check" data-tipo="global"><input type="radio" name="tipo" value="global"><span><b>Global</b><small>Ve varias empresas o sedes (un grupo, un holding) o todas.</small></span></label></div>' +
+    '<div class="secc"><span id="m-emp-tit">Empresa</span><span class="spacer"></span><label id="m-todas-l" style="text-transform:none;letter-spacing:0;font-size:12px;color:#374151;font-weight:600;display:flex;gap:6px;align-items:center"><input type="checkbox" id="m-todas" style="accent-color:#16a34a"> Todas las empresas</label></div>' +
+    '<input class="buscar" id="m-q" placeholder="Buscar empresa…" style="width:100%;margin-bottom:6px">' +
+    '<div class="empresas" id="m-emps"></div>' +
+    '<label class="check" style="margin-top:12px"><input type="checkbox" id="m-imp"><span><b>Ve importes</b><small>Muestra el importe sin IVA (precios de Facturación). Destildalo si esa persona no maneja la facturación.</small></span></label>' +
+    '<div class="aviso" id="m-aviso"></div>' +
+    '<div class="pie">' + (u ? '' : '') + '<span class="spacer"></span><button class="btn" id="m-cancelar">Cancelar</button><button class="btn primario" id="m-guardar">' + (u ? 'Guardar cambios' : 'Crear usuario') + '</button></div>';
+  $('fondo').style.display = 'flex';
+  $('m-imp').checked = M.ver_importes;
+  $('m-todas').checked = M.todas;
+  pintarTipo(); pintarEmps();
+  $('m-gen').onclick = function () { $('m-pass').value = generarPass(); };
+  document.querySelectorAll('input[name=tipo]').forEach(function (r) { r.onchange = function () { M.tipo = r.value; if (M.tipo === 'empresa') { M.todas = false; $('m-todas').checked = false; M.empresas = M.empresas.slice(0, 1); } pintarTipo(); pintarEmps(); }; });
+  $('m-todas').onchange = function () { M.todas = this.checked; pintarEmps(); };
+  $('m-q').oninput = pintarEmps;
+  $('m-cancelar').onclick = cerrar;
+  $('m-guardar').onclick = enviar;
+  setTimeout(function () { $(u ? 'm-nombre' : 'm-nombre').focus(); }, 30);
+}
+function pintarTipo() {
+  document.querySelectorAll('.tipos .check').forEach(function (c) { var on = c.dataset.tipo === M.tipo; c.classList.toggle('on', on); c.querySelector('input').checked = on; });
+  $('m-emp-tit').textContent = M.tipo === 'global' ? 'Empresas que puede ver' : 'Empresa';
+  $('m-todas-l').style.display = M.tipo === 'global' ? 'flex' : 'none';
+}
+function pintarEmps() {
+  var q = ($('m-q').value || '').toLowerCase(), grupos = {};
+  D.empresas.forEach(function (e) { if (!q || (e.nombre + ' ' + e.grupo).toLowerCase().indexOf(q) >= 0) (grupos[e.grupo || e.nombre] = grupos[e.grupo || e.nombre] || []).push(e); });
+  var tipoIn = M.tipo === 'global' ? 'checkbox' : 'radio';
+  var h = Object.keys(grupos).sort(function (a, b) { return a.localeCompare(b, 'es'); }).map(function (g) {
+    var l = grupos[g].sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); });
+    return (l.length > 1 ? '<div class="g">' + esc(g) + (M.tipo === 'global' ? '<button type="button" data-g="' + esc(g) + '">elegir todo el grupo</button>' : '') + '</div>' : '') +
+      l.map(function (e) { return '<label><input type="' + tipoIn + '" name="m-emp" value="' + esc(e.id) + '"' + (M.empresas.indexOf(e.id) >= 0 ? ' checked' : '') + '>' + esc(e.nombre) + (e.empleados ? '<small>' + e.empleados + ' pers.</small>' : '') + '</label>'; }).join('');
+  }).join('');
+  var box = $('m-emps');
+  box.innerHTML = h || '<div class="vacio">No hay empresas. Se cargan solas cuando Modificaciones publica por primera vez.</div>';
+  box.classList.toggle('bloq', M.todas);
+  box.onclick = function (ev) {
+    var g = ev.target.closest('button[data-g]');
+    if (g) { D.empresas.forEach(function (e) { if ((e.grupo || e.nombre) === g.dataset.g && M.empresas.indexOf(e.id) < 0) M.empresas.push(e.id); }); pintarEmps(); return; }
+    var i = ev.target.closest('input[name=m-emp]'); if (!i) return;
+    if (M.tipo === 'empresa') M.empresas = [i.value];
+    else { var k = M.empresas.indexOf(i.value); if (i.checked && k < 0) M.empresas.push(i.value); if (!i.checked && k >= 0) M.empresas.splice(k, 1); }
+    if (!$('m-nombre').value && M.tipo === 'empresa') { /* nada */ }
+  };
+}
+function cerrar() { $('fondo').style.display = 'none'; M = null; }
+function enviar() {
+  var nuevo = !M.id, pass = $('m-pass').value.trim(), email = $('m-email').value.trim().toLowerCase(), nombre = $('m-nombre').value.trim();
+  var av = function (m) { var a = $('m-aviso'); a.textContent = m; a.style.display = m ? 'block' : 'none'; };
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return av('Revisá el email.');
+  if ((nuevo || pass) && pass.length < 8) return av('La contraseña tiene que tener al menos 8 caracteres.');
+  if (M.tipo === 'empresa' && M.empresas.length !== 1) return av('Elegí la empresa.');
+  if (M.tipo === 'global' && !M.todas && !M.empresas.length) return av('Elegí al menos una empresa o tildá "Todas las empresas".');
+  var b = $('m-guardar'); b.disabled = true; av('');
+  rpc('dash_admin_guardar', { p_token: TOKEN, p_id: M.id, p_email: email, p_nombre: nombre, p_pass: pass, p_tipo: M.tipo, p_empresas: M.todas ? [] : M.empresas,
+    p_todas: M.todas, p_ver_importes: $('m-imp').checked, p_activo: M.activo, p_nota: $('m-nota').value.trim() })
+    .then(function (u) {
+      return cargar().then(function () {
+        if (pass) mostrarAcceso(u, pass, nuevo); else { cerrar(); aviso('Cambios guardados.', true); }
+      });
+    }).catch(function (e) { av(e.message); }).then(function () { if ($('m-guardar')) $('m-guardar').disabled = false; });
+}
+function mostrarAcceso(u, pass, nuevo) {
+  var emps = u.todas ? 'todas las empresas' : (u.empresas || []).map(nombreEmp).join(', ');
+  var txt = 'Hola' + (u.nombre ? ' ' + u.nombre.split(' ')[0] : '') + ':\n\n' +
+    (nuevo ? 'Ya tenés acceso al tablero de consumos de Easy Lunch' : 'Te generamos una contraseña nueva para el tablero de consumos de Easy Lunch') + ' (' + emps + '). Ahí vas a ver las viandas por día, semana y mes, por persona, los platos más pedidos, las sedes y todos los cambios gestionados, igual que en la factura.\n\n' +
+    'Ingresá en: ' + URL_TABLERO + '\nUsuario: ' + u.email + '\nContraseña: ' + pass + '\n\nAl entrar te vamos a pedir que elijas una contraseña propia.\n\nCualquier consulta, escribinos a info@easylunch.com.ar.\n\nEquipo Easy Lunch';
+  $('modal').innerHTML = '<h2>' + (nuevo ? 'Usuario creado' : 'Contraseña cambiada') + '</h2><p class="sub">Copiá este mensaje y mandáselo a ' + esc(u.email) + '. La contraseña no se vuelve a mostrar.</p>' +
+    '<div class="msg" id="m-msg">' + esc(txt) + '</div><div class="pie"><a class="btn" id="m-mail" href="mailto:' + encodeURIComponent(u.email) + '?subject=' + encodeURIComponent('Tu acceso al tablero de Easy Lunch') + '&body=' + encodeURIComponent(txt) + '">Abrir en el mail</a>' +
+    '<span class="spacer"></span><button class="btn" id="m-copiar">Copiar mensaje</button><button class="btn primario" id="m-listo">Listo</button></div>';
+  $('m-copiar').onclick = function () { navigator.clipboard.writeText(txt).then(function () { $('m-copiar').textContent = '✓ Copiado'; }); };
+  $('m-listo').onclick = cerrar;
+}
+$('nuevo').onclick = function () { abrir(null); };
+$('fondo').onclick = function (e) { if (e.target === $('fondo')) cerrar(); };
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && M) cerrar(); });
+cargar();
+</script>
+</body>
+</html>

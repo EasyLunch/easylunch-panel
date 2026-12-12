@@ -26,6 +26,15 @@
           "value": "public, max-age=0, must-revalidate"
         }
       ]
+    },
+    {
+      "source": "/clientes.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
     }
   ],
   "crons": [
@@ -40,6 +49,18 @@
     {
       "path": "/api/caja-sync?pedidos=1",
       "schedule": "5 16 * * 1-5"
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "empresa.easylunch.com.ar"
+        }
+      ],
+      "destination": "/clientes.html"
     }
   ]
 }
