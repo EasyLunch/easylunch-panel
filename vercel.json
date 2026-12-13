@@ -91,6 +91,28 @@
       ],
       "destination": "/clientes.html",
       "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "hitempresa.easylunch.com.ar"
+        }
+      ],
+      "destination": "/clientes.html",
+      "permanent": false
+    },
+    {
+      "source": "/index.html",
+      "has": [
+        {
+          "type": "host",
+          "value": "hitempresa.easylunch.com.ar"
+        }
+      ],
+      "destination": "/clientes.html",
+      "permanent": false
     }
   ]
 }

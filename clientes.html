@@ -3,8 +3,24 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Mi comedor · Easy Lunch</title>
+<title>Almuerzos · Dashboard</title>
 <link rel="icon" type="image/png" href="/icons/panel.png"><link rel="apple-touch-icon" href="/icons/panel.png">
+<script>
+// Marca según el subdominio: hitempresa.easylunch.com.ar muestra el logo de HIT Café (se puede probar con ?marca=hit)
+(function () {
+  var hit = /^hitempresa\./i.test(location.hostname) || /[?&]marca=hit\b/.test(location.search);
+  window.MARCA = hit ? 'hit' : 'easylunch';
+  if (!hit) return;
+  document.title = 'Almuerzos · Dashboard · HIT Café';
+  var ic = document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"]');
+  for (var i = 0; i < ic.length; i++) ic[i].href = '/icons/hit-cafe-icon.png';
+  document.addEventListener('DOMContentLoaded', function () {
+    var l = document.querySelectorAll('img.logo, .login-arte .marca img');
+    for (var j = 0; j < l.length; j++) { l[j].src = '/icons/hit-cafe.png'; l[j].alt = 'HIT Café'; }
+    var t = document.querySelector('.login-arte .marca span'); if (t) t.textContent = 'EMPRESAS';
+  });
+})();
+</script>
 <style>
 :root{
   --verde:#16a34a;--verde-2:#15803d;--verde-osc:#0b3b24;--verde-claro:#dcfce7;--verde-50:#f0fdf4;
@@ -275,7 +291,7 @@ tr.click:hover td{background:var(--verde-50)}
       <g transform="translate(212 80)" opacity=".95"><ellipse cx="38" cy="36" rx="40" ry="10" fill="#052e16" opacity=".35"/><path d="M0 18h76a38 20 0 0 1-76 0z" fill="#fff"/><path d="M8 18c4-12 14-16 22-12 6-8 18-6 22 2 8-4 18 2 18 10z" fill="#4ade80"/><circle cx="26" cy="12" r="4" fill="#f97316"/><circle cx="46" cy="9" r="3.5" fill="#ef4444"/><circle cx="58" cy="14" r="3" fill="#facc15"/></g>
     </svg>
     <div class="saludo" id="h-saludo"></div>
-    <h1 id="h-titulo">Tu comedor</h1>
+    <h1 id="h-titulo">Almuerzos</h1>
     <div class="meta" id="h-meta"></div>
     <div class="filtros">
       <div class="seg" id="presets">
