@@ -338,7 +338,7 @@ const REGLAS_SISTEMA = [
   { k: 'tiposFuera', t: 'Fuera de rotación automática: ensaladas, tartas, sándwiches, wraps y postres' },
   { k: 'soloReceta', t: 'La propuesta automática usa solo platos con receta cargada en producción y precio' },
   { k: 'mesAnterior', t: 'No se repiten platos del mes anterior (o siguiente) dentro de los' },
-  { k: 'inteligente', t: '🧠 Menú inteligente: entre los platos que cumplen las reglas, prioriza los más pedidos, los de menor costo, las estrellas y los de temporada. Pesos:' },
+  { k: 'inteligente', t: '🧠 Menú inteligente: entre los platos que cumplen las reglas, prioriza los más pedidos, los de menor costo, las estrellas y los de temporada; los de la otra estación (❄️ en verano, ☀️ en invierno) solo entran si no queda otra opción. Pesos:' },
 ]
 const sisOn = k => !reglas.sistema || reglas.sistema[k] !== false
 let emplatados = {}           // nombre_norm -> url de foto de emplatado
@@ -1348,7 +1348,7 @@ let popIdx = {}               // nombre_norm -> { idx, dias, viandas }  idx 1 = 
 let miInfo = {}               // nombre_norm -> { clase, pop, costo } (puntajes 0..1 dentro de su grupo)
 let estacionOv = {}           // plato_id -> 'verano' | 'invierno' | 'todo' (corrección manual)
 
-const RE_INVIERNO = /(guiso|locro|sopa|caldo|puchero|estofad|lentej|mondongo|carbonada|polenta|pastel de papa|cazuela|humita|crema de|gratin|osobuco|buseca|ragu|fondue|al horno con papas|lasagn|lasan|canelon)/
+const RE_INVIERNO = /(guiso|locro|sopa|caldo|puchero|estofad|lentej|mondongo|carbonada|polenta|pastel|cazuela|humita|crema de|gratin|osobuco|buseca|ragu|fondue|al horno con papas|lasagn|lasan|canelon|fricase|goulash|bourguignon|stroganoff|strogonoff|4 quesos|cuatro quesos|roquefort|mac (and |& )?cheese|mac cheese|bolognesa|salsa blanca|a la suiza|risotto|braseado|soufle|souffle)/
 const RE_VERANO = /(ensalad|\bfri[oa]s?\b|vitel|salpicon|gazpacho|ceviche|carpaccio|tabule|bowl|poke|wrap|fruta|helado|vinagreta|palta|caprese|tartar|escabeche|grill|plancha|brochet|mediterran|wok|limon|cous ?cous|quinoa|tomates? rellen|zapallitos? rellen|arroz yamani)/
 function estacionAuto(p){
   const nn = normNombre(p.nombre)
@@ -1836,6 +1836,8 @@ async function correrGenerador(soloVacios){
         if(lu){ const dd = diasEntre(lu, fi); if(dd >= 0 && dd < 35) s += (35 - dd) * 2e3 }
         if(sisOn('inteligente')){
           s -= puntajeMI(p, fi) * 4000   // más pedido, más barato, estrella, de temporada → antes
+          const tt = temporadaDe(fi), ee = estacionDe(p)   // fuera de estación: solo si no queda otra opción
+          if(tt !== 'todo' && ee !== 'todo' && ee !== tt) s += 1e5
           if(esNovedad(p)){              // plato nuevo para probar: hasta N por semana
             const nov = (porSem[semanaDe(fi)] || []).filter(esNovedad).length
             s += nov < novPorSemana() ? -3000 : 1e5
