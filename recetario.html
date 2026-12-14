@@ -403,6 +403,25 @@ function clavesDia(p){
   _clavesDiaC.set(p, ks)
   return ks
 }
+// En la semana y en días seguidos: mismas claves, salvo las palabras que ya tienen su propia regla
+// personalizada (ej. "milanesa, mila — mismo día" deja milanesas en otros días de la semana).
+function palabrasConRegla(){
+  const out = new Set(), add = w => { const n = normNombre(w).replace(/s$/, ''); if(n) out.add(n) }
+  for(const g of (reglas.grupos || [])) for(const w of (g.palabras || [])) add(w)
+  for(const l of (reglas.limites || [])) add(l.palabra)
+  return out
+}
+function parecidosSemana(a, b, conRegla){
+  conRegla = conRegla || palabrasConRegla()
+  const kb = clavesDia(b)
+  for(const k of clavesDia(a)){
+    if(!kb.has(k)) continue
+    if(k.startsWith('sr:')) return true
+    const w = k.slice(k.indexOf(':') + 1)
+    if(w && !conRegla.has(w)) return true
+  }
+  return false
+}
 function parecidosDia(a, b){ const kb = clavesDia(b); for(const k of clavesDia(a)) if(kb.has(k)) return true; return false }
 function claveDe(p){
   const pr = (p.ingredientes || []).find(i => i.tipo === 'subreceta' && srMap[i.ref_id]?.familia === 'principal')
@@ -1095,12 +1114,14 @@ function avisosPeriodo(){
     if(d && d.slice(0, 7) !== iso(f).slice(0, 7)) avisos.push(`↩️ "${platoEfectivo(id).nombre}" (${fmtFecha(f)}) ya se sirvió el ${fmtFecha(new Date(d + 'T12:00:00'))}`)
     else if(d) avisos.push(`🔁 "${platoEfectivo(id).nombre}" ya está el ${fmtFecha(new Date(d + 'T12:00:00'))} (mismo mes)`)
   }
-  if(sisOn('parecidos')) for(let i = 1; i < fechas.length; i++){
-    if(diasEntre(iso(fechas[i - 1]), iso(fechas[i])) > 3) continue
-    const a = (cal[iso(fechas[i - 1])] || []).filter(id => id && platoMap[id]).map(platoEfectivo)
-    const b = (cal[iso(fechas[i])] || []).filter(id => id && platoMap[id]).map(platoEfectivo)
-    for(const x of a) for(const y of b) if(parecidosDia(x, y))
-      avisos.push(`↔️ Parecidos en días seguidos: "${x.nombre.trim()}" (${fmtFecha(fechas[i - 1])}) y "${y.nombre.trim()}" (${fmtFecha(fechas[i])})`)
+  if(sisOn('parecidos')){
+    const cr = palabrasConRegla(), deDia = f => (cal[iso(f)] || []).filter(id => id && platoMap[id]).map(platoEfectivo)
+    for(let i = 0; i < fechas.length; i++) for(let j = i + 1; j < fechas.length; j++){
+      const misma = iso(mondayOf(fechas[i])) === iso(mondayOf(fechas[j])), seguidos = j === i + 1 && diasEntre(iso(fechas[i]), iso(fechas[j])) <= 3
+      if(!misma && !seguidos) continue
+      for(const x of deDia(fechas[i])) for(const y of deDia(fechas[j])) if(x !== y && parecidosSemana(x, y, cr))
+        avisos.push(`↔️ Parecidos ${misma ? 'en la misma semana' : 'en días seguidos'}: "${x.nombre.trim()}" (${fmtFecha(fechas[i])}) y "${y.nombre.trim()}" (${fmtFecha(fechas[j])})`)
+    }
   }
   const vacios = fechas.reduce((n, f) => n + (esFeriado(iso(f)) ? 0 : (cal[iso(f)] || []).filter(x => !x).length), 0)
   if(vacios && fechas.some(f => (cal[iso(f)] || []).some(x => x)))
@@ -1808,17 +1829,18 @@ async function correrGenerador(soloVacios){
     }
 
     // ¿El plato p rompe alguna regla si lo pongo el día fi? (devuelve true = no se puede)
+    const conRegla = palabrasConRegla()
     function bloqueado(p, fi){
       const nn = NN(p), k = KK(p)
       const dia = ocupado[fi] || []
       if(dia.some(x => NN(x) === nn)) return true
       if(sisOn('parecidos') && dia.some(x => KK(x) === k || parecidosDia(x, p))) return true
       // ni el día hábil anterior ni el siguiente (tortilla lunes y tortilla martes, milanesa y milanesa)
-      if(sisOn('parecidos') && (vecinoHabil(fi, -1).some(x => parecidosDia(x, p)) || vecinoHabil(fi, 1).some(x => parecidosDia(x, p)))) return true
+      if(sisOn('parecidos') && (vecinoHabil(fi, -1).some(x => parecidosSemana(x, p, conRegla)) || vecinoHabil(fi, 1).some(x => parecidosSemana(x, p, conRegla)))) return true
       if(sisOn('repetir') && (nombresPeriodo.has(nn) || (porMes[fi.slice(0, 7)] || []).some(x => NN(x) === nn))) return true
       if(choqueVecino(p, fi)) return true
       const sem = porSem[semanaDe(fi)] || []
-      if(sisOn('parecidos') && sem.some(x => KK(x) === k)) return true
+      if(sisOn('parecidos') && sem.some(x => KK(x) === k || parecidosSemana(x, p, conRegla))) return true
       for(const l of (reglas.limites || [])){
         if(!matchPalabra(p, l.palabra)) continue
         const max = Math.max(1, parseInt(l.max) || 1)
