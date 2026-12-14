@@ -1548,7 +1548,7 @@ function generarVariantes(){
   const agregar = (padre, nombre, ings, cambio, prinId, guarId) => {
     nombre = capital(nombre)
     const nn = normNombre(nombre)
-    if(vistos.has(nn) || yaExiste(nombre) || combos.has(prinId + '|' + guarId)) return
+    if(vistos.has(nn) || yaExiste(nombre) || (prinId && guarId && combos.has(prinId + '|' + guarId))) return
     const est = estacionAuto({ nombre })
     if(temp !== 'todo' && est !== 'todo' && est !== temp) return
     const virt = { nombre, porciones: padre.porciones, ingredientes: ings }
