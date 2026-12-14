@@ -522,6 +522,7 @@ async function cargar(){
     for(const r of em) emplatados[r.nombre_norm] = r.url
   } catch(e){ console.warn('[Emplatados] tabla no disponible', e) }
   await miCargar()
+  await cargarFeriados()
   renderReglas()
 
   try{
@@ -1071,7 +1072,7 @@ function avisosPeriodo(){
     if(d && d.slice(0, 7) !== iso(f).slice(0, 7)) avisos.push(`↩️ "${platoEfectivo(id).nombre}" (${fmtFecha(f)}) ya se sirvió el ${fmtFecha(new Date(d + 'T12:00:00'))}`)
     else if(d) avisos.push(`🔁 "${platoEfectivo(id).nombre}" ya está el ${fmtFecha(new Date(d + 'T12:00:00'))} (mismo mes)`)
   }
-  const vacios = fechas.reduce((n, f) => n + (cal[iso(f)] || []).filter(x => !x).length, 0)
+  const vacios = fechas.reduce((n, f) => n + (esFeriado(iso(f)) ? 0 : (cal[iso(f)] || []).filter(x => !x).length), 0)
   if(vacios && fechas.some(f => (cal[iso(f)] || []).some(x => x)))
     avisos.unshift(`⬜ ${vacios > 1 ? 'Quedan' : 'Queda'} ${vacios} casillero${vacios > 1 ? 's' : ''} vacío${vacios > 1 ? 's' : ''}: no había plato con receta y precio que cumpla todas las reglas — lugar para un plato nuevo`)
   return [...new Set(avisos)]
@@ -1106,6 +1107,7 @@ function renderCal(){
     grid.className = 'cal-grid'
     grid.innerHTML = fechas.map((f, di) => {
       const fi = iso(f), ids = cal[fi]
+      if(esFeriado(fi)) return `<div class="cal-dia" style="background:#f8fafc"><h4>${DIAS[di]}<small>${fmtFecha(f)}</small></h4>${cajaFeriado(fi)}</div>`
       const slots = ids.map((id, s) => {
         const p = id ? platoEfectivo(id) : null
         if(!p) return `<div class="slot" onclick="abrirPicker('${fi}',${s})" ondragover="event.preventDefault();this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="soltar(event,'${fi}',${s})"><span class="slot-tag">${etiquetas[s]}</span><span style="color:#94a3b8">+ Elegir plato</span></div>`
@@ -1119,7 +1121,7 @@ function renderCal(){
         </div>`
       }).join('')
       const avisos = validarDia(ids).map(m => `<div class="aviso-dia">⚠️ ${m}</div>`).join('')
-      return `<div class="cal-dia"><h4>${DIAS[di]}<small>${fmtFecha(f)}</small></h4>${slots}${avisos}</div>`
+      return `<div class="cal-dia"><h4>${DIAS[di]}<small>${fmtFecha(f)}${btnFeriado(fi)}</small></h4>${slots}${avisos}</div>`
     }).join('')
     return
   }
@@ -1130,6 +1132,7 @@ function renderCal(){
   const vacios = Array.from({ length: offset }, () => '<div class="mes-dia vacio"></div>').join('')
   grid.innerHTML = cab + vacios + fechas.map(f => {
     const fi = iso(f), ids = cal[fi]
+    if(esFeriado(fi)) return `<div class="mes-dia" style="background:#f8fafc"><h5>${f.getDate()}</h5>${cajaFeriado(fi, true)}</div>`
     const slots = ids.map((id, s) => {
       const p = id ? platoEfectivo(id) : null
       if(!p) return `<div class="mini-slot libre" onclick="abrirPicker('${fi}',${s})" ondragover="event.preventDefault();this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="soltar(event,'${fi}',${s})">+ ${s === 0 ? 'vegetariano' : 'opción ' + (s + 1)}</div>`
@@ -1140,7 +1143,7 @@ function renderCal(){
     }).join('')
     const msgs = validarDia(ids)
     const warn = msgs.length ? ` <span title="${esc(msgs.join(' · '))}" style="cursor:help">⚠️</span>` : ''
-    return `<div class="mes-dia"><h5>${f.getDate()}${warn}</h5>${slots}</div>`
+    return `<div class="mes-dia"><h5 style="display:flex;align-items:center">${f.getDate()}${warn}<span style="flex:1"></span>${btnFeriado(fi)}</h5>${slots}</div>`
   }).join('')
 }
 
@@ -1624,6 +1627,34 @@ function usarVariante(i){
   toast('Revisá cantidades y tocá 💾 Guardar receta')
 }
 
+// ─── Feriados ──
+// Los del sistema (app.easylunch → gourmet_config "feriados_sistema", lo copia el cron de /api/gourmet-feriados)
+// más los que se marcan a mano en el calendario (app_data "recetario_feriados": fecha → true / false para desmarcar).
+let feriadosSistema = new Set()
+let feriadosManual = {}
+const esFeriado = fi => feriadosManual[fi] !== undefined ? !!feriadosManual[fi] : feriadosSistema.has(fi)
+async function cargarFeriados(){
+  try{ const r = await sbGet('gourmet_config?clave=eq.feriados_sistema&select=valor'); feriadosSistema = new Set((r[0] && r[0].valor) || []) }
+  catch(e){ console.warn('[Feriados] sistema', e) }
+  try{ const r = await sbGet('app_data?key=eq.recetario_feriados&select=value'); feriadosManual = (r[0] && r[0].value) || {} }
+  catch(e){ console.warn('[Feriados]', e) }
+}
+async function toggleFeriado(fi){
+  const nuevo = !esFeriado(fi)
+  feriadosManual[fi] = nuevo
+  let limpio = false
+  if(nuevo && (cal[fi] || []).some(x => x)){ cal[fi] = [null, null, null]; calDirty = true; limpio = true }
+  try{
+    await sbPost('app_data', [{ key: 'recetario_feriados', value: feriadosManual }])
+    toast(nuevo ? `🏖 ${fmtFecha(new Date(fi + 'T12:00:00'))} marcado como feriado${limpio ? ' — saqué sus platos, tocá 💾 Guardar' : ''}` : 'Feriado quitado ✅')
+  } catch(e){ console.error(e); toast('Error al guardar el feriado') }
+  renderCal()
+}
+const btnFeriado = fi => `<button class="btn btn-sm" style="padding:1px 6px;font-size:11px;margin-left:4px" title="Marcar como feriado (sin menú ese día)" onclick="event.stopPropagation();toggleFeriado('${fi}')">🏖</button>`
+const cajaFeriado = (fi, chico) => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:#f1f5f9;border-radius:10px;padding:${chico ? 6 : 14}px;color:#475569;font-size:${chico ? 11.5 : 13}px;text-align:center">
+  <b>🏖 Feriado</b>${feriadosSistema.has(fi) && feriadosManual[fi] === undefined ? '<small>del sistema</small>' : ''}
+  <button class="btn btn-sm" style="font-size:11px;padding:2px 8px" onclick="event.stopPropagation();toggleFeriado('${fi}')">Quitar</button></div>`
+
 // ─── Generar propuesta automática (reglas estrictas: si no hay plato que cumpla, queda vacío) ──
 const DIAS_SIN_REPETIR_DEF = 21
 function diasSinRepetir(){ const n = parseInt(reglas.sistema && reglas.sistema.diasSinRepetir); return n > 0 ? n : DIAS_SIN_REPETIR_DEF }
@@ -1692,7 +1723,7 @@ async function correrGenerador(soloVacios){
 
   // Arranca de lo que ya está (completar vacíos) o de cero (reemplazar todo)
   const visibles = new Set(fechas.map(iso))
-  const base = Object.fromEntries(fechas.map(f => { const fi = iso(f); return [fi, soloVacios ? [...(cal[fi] || [null, null, null])] : [null, null, null]] }))
+  const base = Object.fromEntries(fechas.map(f => { const fi = iso(f); return [fi, soloVacios && !esFeriado(fi) ? [...(cal[fi] || [null, null, null])] : [null, null, null]] }))
 
   // Hace un intento completo de armar el período; varios intentos y se queda con el que deja menos vacíos
   function intentar(){
@@ -1770,6 +1801,7 @@ async function correrGenerador(soloVacios){
     for(const f of fechas){
       const fi = iso(f)
       cal[fi] = cal[fi] || [null, null, null]
+      if(esFeriado(fi)){ cal[fi] = [null, null, null]; continue }   // feriado: sin menú
       // Plato 1: vegetariano
       if(!cal[fi][0]){
         const p = elegir(sisOn('veg') ? vegPool : carnesTodas, fi)
@@ -1815,7 +1847,7 @@ async function guardarSemana(){
     await sbDelete('calendario_menu', `fecha=gte.${iso(fechas[0])}&fecha=lte.${iso(fechas[fechas.length - 1])}`)
     const rows = []
     for(const [fecha, ids] of Object.entries(cal))
-      ids.forEach((id, slot) => { if(id) rows.push({ id: uuid(), fecha, slot, plato_id: id }) })
+      if(!esFeriado(fecha)) ids.forEach((id, slot) => { if(id) rows.push({ id: uuid(), fecha, slot, plato_id: id }) })
     if(rows.length) await sbPost('calendario_menu', rows)
     for(const r of rows) if(!usage[r.plato_id] || usage[r.plato_id] < r.fecha) usage[r.plato_id] = r.fecha
     calDirty = false
@@ -1944,7 +1976,7 @@ async function exportarExcel(){
       const row = [cat.name, ...fs.map(f => {
         const id = (cal[iso(f)] || [])[cat.slot]
         const p = id ? platoEfectivo(id) : null
-        return p ? p.nombre : ''
+        return esFeriado(iso(f)) ? 'Feriado' : (p ? p.nombre : '')
       })]
       while(row.length < NC) row.push('')
       aoa.push(row); const rr = aoa.length - 1; rh[rr] = 34; dishRows.push(rr)
@@ -1980,7 +2012,7 @@ function imprimirMenu(){
       <tr style="background:#f1f5f9"><th></th>${fs.map(f => `<th>${diaNombre(iso(f))} ${fmtFecha(f)}</th>`).join('')}</tr>
       ${['🌿 Vegetariano', 'Opción 2', 'Opción 3'].map((et, s) => `<tr><td><b>${et}</b></td>${fs.map(f => {
         const id = cal[iso(f)][s]; const p = id ? platoEfectivo(id) : null
-        return `<td>${p ? esc(p.nombre) + ' <small>(' + protDef(protDe(p)).l + ')</small>' : '—'}</td>`
+        return `<td>${esFeriado(iso(f)) ? '<i>Feriado</i>' : p ? esc(p.nombre) + ' <small>(' + protDef(protDe(p)).l + ')</small>' : '—'}</td>`
       }).join('')}</tr>`).join('')}
     </table>`).join('')
   window.print()
