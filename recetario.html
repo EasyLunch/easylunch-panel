@@ -194,6 +194,12 @@ label{font-size:12.5px;font-weight:600;color:var(--gris);display:block;margin-bo
         </div>
         <div id="ideas-list"><p style="font-size:13px;color:var(--gris)">Elegí una proteína y generá ideas.</p></div>
       </div>
+      <div class="card">
+        <h2 style="font-size:17px;margin-bottom:6px">🧬 Variantes de lo que funciona</h2>
+        <p style="font-size:13px;color:var(--gris);margin-bottom:12px">Toma los platos que más se piden (⭐ estrellas y 🐄 vacas) y propone variantes con tus subrecetas: la misma guarnición con otra proteína del mismo formato, o la misma proteína con las guarniciones que mejor funcionan. Solo platos que todavía no existen y de temporada, con el costo calculado. Al crear la receta, el generador la incluye como 🆕 novedad (cantidad por semana en Reglas) y después de servirla 2 veces se clasifica sola.</p>
+        <div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button class="btn btn-sm" onclick="renderVariantes()">🔄 Actualizar</button></div>
+        <div id="variantes-list"><p style="font-size:13px;color:var(--gris)">Cargando…</p></div>
+      </div>
     </div>
   </section>
 
@@ -213,7 +219,7 @@ label{font-size:12.5px;font-weight:600;color:var(--gris);display:block;margin-bo
       <button class="btn" onclick="generarPropuesta()">✨ Generar propuesta</button>
       <button class="btn btn-p" id="btn-guardar-sem" onclick="guardarSemana()">💾 Guardar</button>
     </div>
-    <p style="font-size:13px;color:var(--gris);margin-bottom:14px">Regla: cada día lleva 1 plato vegetariano y 2 opciones con proteínas distintas (vacuna, cerdo, pollo o pescado). La propuesta automática usa solo platos con receta y precio, evita platos parecidos el mismo día y la misma semana, no repite platos en el mes ni los de las últimas semanas del mes anterior, y si ningún plato cumple todas las reglas deja el casillero vacío para que cargues algo nuevo. Si ya hay platos cargados, podés pedirle que complete solo los vacíos. Podés arrastrar los platos con el mouse para intercambiarlos de lugar. Con el 🧠 menú inteligente activo, entre los platos que cumplen las reglas elige primero los más pedidos, los de menor costo, las estrellas (⭐) y los de temporada (☀️/❄️); los pesos se ajustan en Reglas.</p>
+    <p style="font-size:13px;color:var(--gris);margin-bottom:14px">Regla: cada día lleva 1 plato vegetariano y 2 opciones con proteínas distintas (vacuna, cerdo, pollo o pescado). La propuesta automática usa solo platos con receta y precio, evita platos parecidos el mismo día y la misma semana, no repite platos en el mes ni los de las últimas semanas del mes anterior, y si ningún plato cumple todas las reglas deja el casillero vacío para que cargues algo nuevo. Si ya hay platos cargados, podés pedirle que complete solo los vacíos. Podés arrastrar los platos con el mouse para intercambiarlos de lugar. Con el 🧠 menú inteligente activo, entre los platos que cumplen las reglas elige primero los más pedidos, los de menor costo, las estrellas (⭐) y los de temporada (☀️/❄️); los pesos y las 🆕 novedades por semana se ajustan en Reglas.</p>
     <div class="avisos-cal" id="cal-avisos"></div>
     <div id="cal-grid"></div>
   </section>
@@ -527,6 +533,7 @@ async function cargar(){
   llenarSelects()
   renderRecetario()
   renderForm()
+  try{ renderVariantes() } catch(e){ console.warn('[Variantes]', e) }
   await cargarSemana()
 }
 
@@ -1297,7 +1304,7 @@ async function cambiarProtPicker(id, v){
 // ─── Menú inteligente: lo más pedido, costo, estrella/vaca/puzzle/perro y temporada ──
 // Entre los platos que YA cumplen todas las reglas, el generador prioriza por puntaje (0 a 1).
 // El consumo lo publica Modificación de pedidos (Apps Script) en app_data key "menu_consumo".
-const MI_DEF = { pop: 30, costo: 30, estacion: 25, clase: 15, temporada: 'auto' }
+const MI_DEF = { pop: 30, costo: 30, estacion: 25, clase: 15, temporada: 'auto', novedades: 1 }
 const miCfg = () => ({ ...MI_DEF, ...(reglas.inteligente || {}) })
 const CLASES = {
   estrella: { e: '⭐', l: 'Estrella', c: '#dcfce7', t: '#15803d', pts: 1,   d: 'Se pide mucho y cuesta menos que el promedio: mantener y destacar' },
@@ -1479,13 +1486,142 @@ function renderMIConfig(){
       <label style="margin:0;font-size:12px;display:flex;flex-direction:column;gap:2px">Temporada actual<select style="padding:3px 6px" onchange="setMI('temporada', this.value)">
         ${[['auto', 'Automática (dic-mar verano, jun-ago invierno)'], ['verano', '☀️ Verano'], ['invierno', '❄️ Invierno'], ['todo', '🔄 Neutra']].map(([v, l]) => `<option value="${v}" ${c.temporada === v ? 'selected' : ''}>${l}</option>`).join('')}
       </select></label>
+      <label style="margin:0;font-size:12px;display:flex;flex-direction:column;gap:2px">🆕 Novedades por semana<input type="number" min="0" max="5" value="${novPorSemana()}" style="width:64px;padding:3px 6px" onchange="setMI('novedades', this.value)"></label>
     </div>
     ${act ? `Consumo: ${nDias} días (actualizado ${act}) · ${nClas} platos clasificados.` : '⚠️ Todavía no llegó el consumo desde Modificación de pedidos (correr mnInstalarTriggerConsumoMenu() en el Apps Script). Mientras tanto usa costo y temporada.'}
   </div>`
 }
 function setMI(k, v){
   reglas.inteligente = { ...miCfg(), [k]: k === 'temporada' ? v : Math.max(0, Math.min(100, parseInt(v) || 0)) }
-  persistirReglas(); renderReglas(); renderRecetario(); if(Object.keys(cal).length) renderCal()
+  persistirReglas(); renderReglas(); renderRecetario(); renderVariantes(); if(Object.keys(cal).length) renderCal()
+}
+
+// ─── Novedades: variantes de lo que funciona ──
+// Toma los platos que más se piden (estrellas y vacas) y propone variantes con tus subrecetas:
+// misma guarnición con otra proteína del mismo formato (mila de ternera → mila de pollo), o
+// misma proteína con una de las guarniciones que mejor funcionan. El costo sale de la receta.
+const novPorSemana = () => { const n = parseInt(miCfg().novedades); return n >= 0 ? n : 1 }
+function esNovedad(p){
+  return !!p && !p.historico && (p.ingredientes || []).length > 0 && !lastUsedDe(p) && !popIdx[normNombre(p.nombre)]
+}
+function protSR(sr){ const n = protPorNombre(sr.nombre); return n !== 'vegetariano' ? n : protDeSubreceta(sr) }
+const FORMATO_ALIAS = { hamburguesa: 'burger', hamburguesas: 'burger', burgers: 'burger', nugets: 'nugget', nuggets: 'nugget',
+  medallones: 'medallon', albondigas: 'albondiga', milanesas: 'milanesa', brochettes: 'brochette', noquis: 'noqui', bifecitos: 'bife' }
+function formatoSR(sr){
+  const w = normNombre(sr.nombre).split(' ').filter(x => x && !STOP.has(x))[0] || ''
+  return FORMATO_ALIAS[w] || w.replace(/s$/, '')
+}
+function capital(s){ s = String(s || '').trim().replace(/\s+/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1) }
+function srDeFamilia(p, fam){
+  const ing = (p.ingredientes || []).find(i => i.tipo === 'subreceta' && srMap[i.ref_id]?.familia === fam)
+  return ing ? { ing, sr: srMap[ing.ref_id] } : null
+}
+function partesNombre(nombre){
+  const i = normNombre(nombre).indexOf(' con ')
+  if(i < 0) return { antes: nombre.trim(), despues: '' }
+  const k = nombre.toLowerCase().indexOf(' con ')
+  return k < 0 ? { antes: nombre.trim(), despues: '' } : { antes: nombre.slice(0, k).trim(), despues: nombre.slice(k + 5).trim() }
+}
+
+function generarVariantes(){
+  const hoy = iso(new Date()), temp = temporadaDe(hoy)
+  const existentes = [...platos, ...historicos].map(p => ({ nn: normNombre(p.nombre), tk: tokensNombre(p.nombre) }))
+  const combos = new Set(platos.map(p => (srDeFamilia(p, 'principal')?.sr.id || '') + '|' + (srDeFamilia(p, 'guarnicion')?.sr.id || '')))
+  const yaExiste = nombre => { const nn = normNombre(nombre), tk = tokensNombre(nombre); return existentes.some(e => e.nn === nn || jaccard(e.tk, tk) >= 0.8) }
+  const exitosos = platos.filter(p => ['estrella', 'vaca'].includes(claseDe(p)) && (p.ingredientes || []).length)
+    .sort((a, b) => (infoDe(b).idx || 0) - (infoDe(a).idx || 0))
+  if(!exitosos.length) return []
+
+  // Guarniciones que mejor funcionan: promedio de "cuánto se pide" de los platos que las llevan
+  const gAcc = {}
+  for(const p of platos){
+    const g = srDeFamilia(p, 'guarnicion'), i = infoDe(p)
+    if(!g || !i || i.idx === null || !i.dias) continue
+    const a = gAcc[g.sr.id] ??= { s: 0, n: 0 }; a.s += i.idx; a.n++
+  }
+  const topGuar = Object.entries(gAcc).map(([id, a]) => ({ sr: srMap[id], idx: a.s / a.n }))
+    .filter(x => x.sr && x.idx >= 1 && !(temp !== 'todo' && estacionAuto(x.sr) !== 'todo' && estacionAuto(x.sr) !== temp))
+    .sort((a, b) => b.idx - a.idx).slice(0, 8)
+
+  const principales = subrecetas.filter(s => s.familia === 'principal')
+  const out = [], vistos = new Set()
+  const agregar = (padre, nombre, ings, cambio, prinId, guarId) => {
+    nombre = capital(nombre)
+    const nn = normNombre(nombre)
+    if(vistos.has(nn) || yaExiste(nombre) || (prinId && guarId && combos.has(prinId + '|' + guarId))) return
+    const est = estacionAuto({ nombre })
+    if(temp !== 'todo' && est !== 'todo' && est !== temp) return
+    const virt = { nombre, porciones: padre.porciones, ingredientes: ings }
+    const cv = calcPlato(virt).vianda, cp = calcPlato(padre).vianda
+    if(!(cv > 0)) return
+    const ip = infoDe(padre)
+    const ptsCosto = Math.max(0, Math.min(1, 1.5 - cv / cp))
+    const pts = 0.5 * Math.min(1, (ip.idx || 1) / 2) + 0.3 * ptsCosto + 0.2 * (est === temp ? 1 : est === 'todo' ? 0.6 : 0)
+    vistos.add(nn)
+    out.push({ nombre, ings, cambio, padre, cv, cp, est, pts, prot: protPorNombre(nombre) })
+  }
+  for(const p of exitosos){
+    const prin = srDeFamilia(p, 'principal'), guar = srDeFamilia(p, 'guarnicion')
+    const { antes, despues } = partesNombre(p.nombre)
+    // 1) Misma guarnición, otra proteína del mismo formato
+    if(prin){
+      const fmt = formatoSR(prin.sr), pr = protSR(prin.sr)
+      for(const s of principales){
+        if(s.id === prin.sr.id || formatoSR(s) !== fmt || protSR(s) === pr) continue
+        const ings = p.ingredientes.map(i => i === prin.ing ? { ...i, ref_id: s.id } : { ...i })
+        const nombre = despues ? `${s.nombre.trim()} con ${despues}` : (guar ? `${s.nombre.trim()} con ${guar.sr.nombre.trim()}` : s.nombre)
+        agregar(p, nombre, ings, `otra proteína: ${prin.sr.nombre.trim()} → ${s.nombre.trim()}`, s.id, guar ? guar.sr.id : '')
+      }
+    }
+    // 2) Misma proteína, guarnición que mejor funciona
+    if(guar){
+      for(const g of topGuar){
+        if(g.sr.id === guar.sr.id) continue
+        const ings = p.ingredientes.map(i => i === guar.ing ? { ...i, ref_id: g.sr.id } : { ...i })
+        agregar(p, `${antes} con ${g.sr.nombre.trim()}`, ings, `otra guarnición: ${guar.sr.nombre.trim()} → ${g.sr.nombre.trim()} (se pide ${g.idx.toFixed(1)}×)`, prin ? prin.sr.id : '', g.sr.id)
+      }
+    }
+  }
+  // Máximo 3 por plato de origen, las mejores primero
+  const porPadre = {}
+  return out.sort((a, b) => b.pts - a.pts).filter(v => (porPadre[v.padre.id] = (porPadre[v.padre.id] || 0) + 1) <= 3).slice(0, 15)
+}
+
+function renderVariantes(){
+  const box = $('variantes-list'); if(!box) return
+  const vs = generarVariantes()
+  window._variantes = vs
+  if(!vs.length){
+    box.innerHTML = `<p style="font-size:13px;color:var(--gris)">${Object.values(miInfo).some(i => i.clase === 'estrella' || i.clase === 'vaca')
+      ? 'No encontré variantes nuevas con las subrecetas cargadas. Sumá subrecetas de otras proteínas (ej. milanesa de pollo) y probá de nuevo.'
+      : 'Todavía no hay platos clasificados como estrella o vaca (hace falta consumo de al menos 2 días por plato).'}</p>`
+    return
+  }
+  box.innerHTML = vs.map((v, i) => {
+    const pd = protDef(v.prot), dif = v.cp > 0 ? Math.round((v.cv / v.cp - 1) * 100) : 0
+    return `<div class="idea">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px">${badge(pd)}${v.est !== 'todo' ? `<span class="badge" style="background:#f8fafc;color:#334155">${EST_DEF[v.est].e} ${EST_DEF[v.est].l}</span>` : ''}</div>
+      <h4>${esc(v.nombre)}</h4>
+      <div class="comp">Basada en ${badgeClase(v.padre, true)} <b>${esc(v.padre.nombre)}</b> (se pide ${(infoDe(v.padre).idx || 0).toFixed(2)}× el promedio) · ${esc(v.cambio)}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px">
+        <span style="font-size:13px"><b>${fmt$(v.cv)}/vianda</b> <small style="color:${dif > 0 ? '#b91c1c' : '#15803d'}">${dif > 0 ? '+' : ''}${dif}% vs. original</small></span>
+        <button class="btn btn-sm btn-p" onclick="usarVariante(${i})">🍳 Crear receta</button>
+      </div>
+    </div>`
+  }).join('')
+}
+
+function usarVariante(i){
+  const v = (window._variantes || [])[i]; if(!v) return
+  limpiarForm()
+  $('p-nombre').value = v.nombre
+  $('p-porciones').value = v.padre.porciones || 1
+  $('p-prot').value = v.prot
+  $('p-tipo').value = v.prot === 'vegetariano' ? 'vegetariano' : (v.padre.tipo === 'vegetariano' ? 'clasico' : (v.padre.tipo || 'clasico'))
+  $('p-desc').value = `Variante de "${v.padre.nombre.trim()}" (${v.cambio})`
+  formIngs = v.ings.map(x => ({ id: uuid(), tipo: x.tipo, ref_id: x.ref_id, cantidad: x.cantidad, unidad: x.unidad, crudo: !!x.crudo }))
+  renderForm(); window.scrollTo(0, 0)
+  toast('Revisá cantidades y tocá 💾 Guardar receta')
 }
 
 // ─── Generar propuesta automática (reglas estrictas: si no hay plato que cumpla, queda vacío) ──
@@ -1617,7 +1753,13 @@ async function correrGenerador(soloVacios){
         let s = Math.random() * 500
         const lu = sisOn('recencia') ? lastUsedDe(p) : null
         if(lu){ const dd = diasEntre(lu, fi); if(dd >= 0 && dd < 35) s += (35 - dd) * 2e3 }
-        if(sisOn('inteligente')) s -= puntajeMI(p, fi) * 4000   // más pedido, más barato, estrella, de temporada → antes
+        if(sisOn('inteligente')){
+          s -= puntajeMI(p, fi) * 4000   // más pedido, más barato, estrella, de temporada → antes
+          if(esNovedad(p)){              // plato nuevo para probar: hasta N por semana
+            const nov = (porSem[semanaDe(fi)] || []).filter(esNovedad).length
+            s += nov < novPorSemana() ? -3000 : 1e5
+          }
+        }
         if(s < bestS){ bestS = s; best = p }
       }
       return best
