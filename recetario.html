@@ -1628,14 +1628,16 @@ function usarVariante(i){
 }
 
 // ─── Feriados ──
-// Los del sistema (app.easylunch → gourmet_config "feriados_sistema", lo copia el cron de /api/gourmet-feriados)
+// Los del sistema (app.easylunch, vía /api/gourmet-feriados)
 // más los que se marcan a mano en el calendario (app_data "recetario_feriados": fecha → true / false para desmarcar).
 let feriadosSistema = new Set()
 let feriadosManual = {}
 const esFeriado = fi => feriadosManual[fi] !== undefined ? !!feriadosManual[fi] : feriadosSistema.has(fi)
 async function cargarFeriados(){
-  try{ const r = await sbGet('gourmet_config?clave=eq.feriados_sistema&select=valor'); feriadosSistema = new Set((r[0] && r[0].valor) || []) }
-  catch(e){ console.warn('[Feriados] sistema', e) }
+  try{   // mismo endpoint que usa el cron diario: trae los feriados del sistema (y los deja copiados para Gourmet)
+    const r = await fetch('/api/gourmet-feriados').then(x => x.json())
+    feriadosSistema = new Set((r && r.feriados) || [])
+  } catch(e){ console.warn('[Feriados] sistema', e) }
   try{ const r = await sbGet('app_data?key=eq.recetario_feriados&select=value'); feriadosManual = (r[0] && r[0].value) || {} }
   catch(e){ console.warn('[Feriados]', e) }
 }
