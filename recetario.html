@@ -333,7 +333,7 @@ const REGLAS_SISTEMA = [
   { k: 'veg',        t: 'El plato 1 de cada día es siempre vegetariano' },
   { k: 'prot',       t: 'Las otras 2 opciones llevan proteínas distintas entre sí' },
   { k: 'repetir',    t: 'No se repite un plato en el mes (aunque armes semana por semana)' },
-  { k: 'parecidos',  t: 'Se evitan platos parecidos el mismo día y en la misma semana' },
+  { k: 'parecidos',  t: 'Se evitan platos parecidos el mismo día, en días seguidos (ej. tortilla y tortilla) y en la misma semana' },
   { k: 'recencia',   t: 'Se prioriza lo que hace más tiempo no se sirve (historial desde 2024)' },
   { k: 'tiposFuera', t: 'Fuera de rotación automática: ensaladas, tartas, sándwiches, wraps y postres' },
   { k: 'soloReceta', t: 'La propuesta automática usa solo platos con receta cargada en producción y precio' },
@@ -1095,6 +1095,13 @@ function avisosPeriodo(){
     if(d && d.slice(0, 7) !== iso(f).slice(0, 7)) avisos.push(`↩️ "${platoEfectivo(id).nombre}" (${fmtFecha(f)}) ya se sirvió el ${fmtFecha(new Date(d + 'T12:00:00'))}`)
     else if(d) avisos.push(`🔁 "${platoEfectivo(id).nombre}" ya está el ${fmtFecha(new Date(d + 'T12:00:00'))} (mismo mes)`)
   }
+  if(sisOn('parecidos')) for(let i = 1; i < fechas.length; i++){
+    if(diasEntre(iso(fechas[i - 1]), iso(fechas[i])) > 3) continue
+    const a = (cal[iso(fechas[i - 1])] || []).filter(id => id && platoMap[id]).map(platoEfectivo)
+    const b = (cal[iso(fechas[i])] || []).filter(id => id && platoMap[id]).map(platoEfectivo)
+    for(const x of a) for(const y of b) if(parecidosDia(x, y))
+      avisos.push(`↔️ Parecidos en días seguidos: "${x.nombre.trim()}" (${fmtFecha(fechas[i - 1])}) y "${y.nombre.trim()}" (${fmtFecha(fechas[i])})`)
+  }
   const vacios = fechas.reduce((n, f) => n + (esFeriado(iso(f)) ? 0 : (cal[iso(f)] || []).filter(x => !x).length), 0)
   if(vacios && fechas.some(f => (cal[iso(f)] || []).some(x => x)))
     avisos.unshift(`⬜ ${vacios > 1 ? 'Quedan' : 'Queda'} ${vacios} casillero${vacios > 1 ? 's' : ''} vacío${vacios > 1 ? 's' : ''}: no había plato con receta y precio que cumpla todas las reglas — lugar para un plato nuevo`)
@@ -1806,6 +1813,8 @@ async function correrGenerador(soloVacios){
       const dia = ocupado[fi] || []
       if(dia.some(x => NN(x) === nn)) return true
       if(sisOn('parecidos') && dia.some(x => KK(x) === k || parecidosDia(x, p))) return true
+      // ni el día hábil anterior ni el siguiente (tortilla lunes y tortilla martes, milanesa y milanesa)
+      if(sisOn('parecidos') && (vecinoHabil(fi, -1).some(x => parecidosDia(x, p)) || vecinoHabil(fi, 1).some(x => parecidosDia(x, p)))) return true
       if(sisOn('repetir') && (nombresPeriodo.has(nn) || (porMes[fi.slice(0, 7)] || []).some(x => NN(x) === nn))) return true
       if(choqueVecino(p, fi)) return true
       const sem = porSem[semanaDe(fi)] || []
