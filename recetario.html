@@ -213,7 +213,7 @@ label{font-size:12.5px;font-weight:600;color:var(--gris);display:block;margin-bo
       <button class="btn" onclick="generarPropuesta()">✨ Generar propuesta</button>
       <button class="btn btn-p" id="btn-guardar-sem" onclick="guardarSemana()">💾 Guardar</button>
     </div>
-    <p style="font-size:13px;color:var(--gris);margin-bottom:14px">Regla: cada día lleva 1 plato vegetariano y 2 opciones con proteínas distintas (vacuna, cerdo, pollo o pescado). La propuesta automática usa solo platos con receta y precio, evita platos parecidos el mismo día y la misma semana, no repite platos en el mes ni los de las últimas semanas del mes anterior, y si ningún plato cumple todas las reglas deja el casillero vacío para que cargues algo nuevo. Si ya hay platos cargados, podés pedirle que complete solo los vacíos. Podés arrastrar los platos con el mouse para intercambiarlos de lugar.</p>
+    <p style="font-size:13px;color:var(--gris);margin-bottom:14px">Regla: cada día lleva 1 plato vegetariano y 2 opciones con proteínas distintas (vacuna, cerdo, pollo o pescado). La propuesta automática usa solo platos con receta y precio, evita platos parecidos el mismo día y la misma semana, no repite platos en el mes ni los de las últimas semanas del mes anterior, y si ningún plato cumple todas las reglas deja el casillero vacío para que cargues algo nuevo. Si ya hay platos cargados, podés pedirle que complete solo los vacíos. Podés arrastrar los platos con el mouse para intercambiarlos de lugar. Con el 🧠 menú inteligente activo, entre los platos que cumplen las reglas elige primero los más pedidos, los de menor costo, las estrellas (⭐) y los de temporada (☀️/❄️); los pesos se ajustan en Reglas.</p>
     <div class="avisos-cal" id="cal-avisos"></div>
     <div id="cal-grid"></div>
   </section>
@@ -327,6 +327,7 @@ const REGLAS_SISTEMA = [
   { k: 'tiposFuera', t: 'Fuera de rotación automática: ensaladas, tartas, sándwiches, wraps y postres' },
   { k: 'soloReceta', t: 'La propuesta automática usa solo platos con receta cargada en producción y precio' },
   { k: 'mesAnterior', t: 'No se repiten platos del mes anterior (o siguiente) dentro de los' },
+  { k: 'inteligente', t: '🧠 Menú inteligente: entre los platos que cumplen las reglas, prioriza los más pedidos, los de menor costo, las estrellas y los de temporada. Pesos:' },
 ]
 const sisOn = k => !reglas.sistema || reglas.sistema[k] !== false
 let emplatados = {}           // nombre_norm -> url de foto de emplatado
@@ -500,6 +501,7 @@ async function cargar(){
       ])
       historicos = hs.map(h => ({ ...h, historico: true, tipo: h.vegetariano ? 'vegetariano' : 'clasico', porciones: 1, ingredientes: [] }))
       for(const h of historicos) platoMap[h.id] = h
+      historicoMenuRows = hm
       for(const r of hm) if(r.nombre_norm && (!usageNorm[r.nombre_norm] || usageNorm[r.nombre_norm] < r.fecha)) usageNorm[r.nombre_norm] = r.fecha
       console.log(`[Historicos] ${historicos.length} platos, ${hm.length} registros de menus`)
     } catch(e){ console.warn('[Historicos] tablas no disponibles', e) }
@@ -513,6 +515,7 @@ async function cargar(){
     const em = await sbGet('emplatados?select=nombre_norm,url')
     for(const r of em) emplatados[r.nombre_norm] = r.url
   } catch(e){ console.warn('[Emplatados] tabla no disponible', e) }
+  await miCargar()
   renderReglas()
 
   try{
@@ -580,6 +583,7 @@ function renderRecetario(){
     (!ft || p.tipo === ft) &&
     (!fp || protDe(p) === fp)
   )
+  if(sisOn('inteligente')) list.sort((a, b) => (claseDe(a) === 'perro') - (claseDe(b) === 'perro'))   // perros al final
   $('f-count').textContent = list.length + ' de ' + base.length + ' platos' +
     (ocultos ? ` · ${ocultos} duplicado${ocultos > 1 ? 's' : ''} sin receta oculto${ocultos > 1 ? 's' : ''}` : '')
   const protOpts = p => PROTEINAS.map(x => `<option value="${x.v}" ${x.v === protDe(p) ? 'selected' : ''}>${x.e} ${x.l}</option>`).join('')
@@ -596,7 +600,7 @@ function renderRecetario(){
           ? `<button class="btn btn-p btn-sm" onclick="event.stopPropagation();crearDesdeHistorico('${p.id}')">🍳 Crear receta</button>`
           : ''
         return `<div class="rec-card" onclick="abrirDetalle('${p.id}')">
-          <div style="display:flex;gap:6px;flex-wrap:wrap">${histBadge}${badge(pd, (protInferida(p) && !p.historico ? '~' : '') + pd.l)}${simBadge}${aptoRotacion(p) ? '' : '<span class="badge" style="background:#f1f5f9;color:#64748b">⏸ fuera de rotación</span>'}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">${histBadge}${badge(pd, (protInferida(p) && !p.historico ? '~' : '') + pd.l)}${simBadge}${aptoRotacion(p) ? '' : '<span class="badge" style="background:#f1f5f9;color:#64748b">⏸ fuera de rotación</span>'}${badgeClase(p)}${badgeEstacion(p, true)}</div>
           <h3>${esc(p.nombre)}</h3>
           <div class="rec-meta"><span>${metaIzq}</span>${metaDer}</div>
           <div class="rec-foot" onclick="event.stopPropagation()">
@@ -1086,7 +1090,7 @@ function renderCal(){
   $('cal-titulo').textContent = vista === 'semana'
     ? 'Semana del ' + fmtFecha(fechas[0]) + ' al ' + fmtFecha(fechas[4])
     : MESES[weekStart.getMonth()] + ' ' + weekStart.getFullYear()
-  $('cal-avisos').innerHTML = avisosPeriodo().map(a => `<div class="aviso-dia">${esc(a)}</div>`).join('')
+  $('cal-avisos').innerHTML = resumenPeriodoMI() + avisosPeriodo().map(a => `<div class="aviso-dia">${esc(a)}</div>`).join('')
   const etiquetas = ['🌿 Vegetariano', 'Opción 2', 'Opción 3']
   const grid = $('cal-grid')
   const cuenta = cuentaPeriodo()
@@ -1104,7 +1108,7 @@ function renderCal(){
           ${sinReceta(p) ? `<button class="crearrec" title="Cargar receta — queda guardada en producción" onclick="event.stopPropagation();crearRecetaDesdeCal('${fi}',${s})">🍳</button>` : ''}
           <span class="slot-tag">${etiquetas[s]}</span>
           <b style="font-size:12.5px;line-height:1.25">${esc(p.nombre)}</b>
-          <span>${badge(pd)} <small style="color:var(--gris)">${p.historico ? '📜 histórico' : fmt$(c.vianda)}</small> <small>${simboloCosto(p)}</small>${cuenta[id] > 1 ? ' <small style="color:#dc2626">🔁</small>' : ''}</span>
+          <span>${badge(pd)} <small style="color:var(--gris)">${p.historico ? '📜 histórico' : fmt$(c.vianda)}</small> <small>${simboloCosto(p)}</small>${cuenta[id] > 1 ? ' <small style="color:#dc2626">🔁</small>' : ''}${sisOn('inteligente') ? ` ${badgeClase(p, true)}${p.historico ? '' : `<span title="${EST_DEF[estacionDe(p)].l}">${estacionDe(p) === 'todo' ? '' : EST_DEF[estacionDe(p)].e}</span>`}` : ''}</span>
         </div>`
       }).join('')
       const avisos = validarDia(ids).map(m => `<div class="aviso-dia">⚠️ ${m}</div>`).join('')
@@ -1124,7 +1128,7 @@ function renderCal(){
       if(!p) return `<div class="mini-slot libre" onclick="abrirPicker('${fi}',${s})" ondragover="event.preventDefault();this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="soltar(event,'${fi}',${s})">+ ${s === 0 ? 'vegetariano' : 'opción ' + (s + 1)}</div>`
       const pd = protDef(protDe(p))
       return `<div class="mini-slot${cuenta[id] > 1 ? ' rep' : ''}" style="background:${pd.c};color:${pd.t};font-weight:600" draggable="true" ondragstart="dragStart(event,'${fi}',${s})" ondragover="event.preventDefault();this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="soltar(event,'${fi}',${s})" onmouseenter="slotHover(event,'${id}')" onmouseleave="slotHoverLeave()" onclick="abrirPicker('${fi}',${s})" title="${esc(p.nombre)} (${pd.l})${cuenta[id] > 1 ? ' — repetido en el mes' : ''}">
-        <span style="overflow:visible;white-space:normal;overflow-wrap:anywhere;line-height:1.25;flex:1">${esc(p.nombre)}</span>${simboloCosto(p) ? `<span style="font-size:10px">${simboloCosto(p)}</span>` : ''}${sinReceta(p) ? `<button class="crearrec" title="Cargar receta — queda guardada en producción" onclick="event.stopPropagation();crearRecetaDesdeCal('${fi}',${s})">🍳</button>` : ''}
+        <span style="overflow:visible;white-space:normal;overflow-wrap:anywhere;line-height:1.25;flex:1">${esc(p.nombre)}</span>${sisOn('inteligente') ? `<span style="font-size:10px">${badgeClase(p, true)}</span>` : ''}${simboloCosto(p) ? `<span style="font-size:10px">${simboloCosto(p)}</span>` : ''}${sinReceta(p) ? `<button class="crearrec" title="Cargar receta — queda guardada en producción" onclick="event.stopPropagation();crearRecetaDesdeCal('${fi}',${s})">🍳</button>` : ''}
       </div>`
     }).join('')
     const msgs = validarDia(ids)
@@ -1207,6 +1211,7 @@ function renderPickList(){
     const veces = cuenta[p.id] || 0
     return `<div style="display:flex;align-items:center;gap:10px;padding:9px 6px;border-bottom:1px solid #f1f5f9;cursor:pointer" onclick="elegirPlato('${p.id}')">
       <span class="badge" style="background:${pd.c};color:${pd.t};cursor:pointer;user-select:none" title="Tocá para cambiar el tipo" onclick="event.stopPropagation();abrirMenuProt(event,'${p.id}')">${pd.e} ${pd.l} ▾</span> <b style="flex:1;font-size:13.5px">${esc(p.nombre)}</b>
+      ${badgeClase(p, true)}
       ${!aptoRotacion(p) ? '<span style="font-size:11px;color:#94a3b8">⏸ fuera de rotación</span>' : ''}
       ${conflicto ? '<span style="font-size:11px;color:#b45309">⚠️ proteína repetida ese día</span>' : ''}
       ${parecido ? '<span style="font-size:11px;color:#b45309">⚠️ parecido a otro plato del día</span>' : ''}
@@ -1287,6 +1292,200 @@ async function cambiarProtPicker(id, v){
     }
     toast('Tipo actualizado ✅'); renderPickList()
   }catch(e){ toast('Error al cambiar el tipo: ' + String(e.message).slice(0, 60)) }
+}
+
+// ─── Menú inteligente: lo más pedido, costo, estrella/vaca/puzzle/perro y temporada ──
+// Entre los platos que YA cumplen todas las reglas, el generador prioriza por puntaje (0 a 1).
+// El consumo lo publica Modificación de pedidos (Apps Script) en app_data key "menu_consumo".
+const MI_DEF = { pop: 30, costo: 30, estacion: 25, clase: 15, temporada: 'auto' }
+const miCfg = () => ({ ...MI_DEF, ...(reglas.inteligente || {}) })
+const CLASES = {
+  estrella: { e: '⭐', l: 'Estrella', c: '#dcfce7', t: '#15803d', pts: 1,   d: 'Se pide mucho y cuesta menos que el promedio: mantener y destacar' },
+  vaca:     { e: '🐄', l: 'Vaca',     c: '#dbeafe', t: '#1d4ed8', pts: 0.6, d: 'Se pide mucho pero cuesta más que el promedio: revisar porción o insumos' },
+  puzzle:   { e: '🧩', l: 'Puzzle',   c: '#fef9c3', t: '#a16207', pts: 0.5, d: 'Cuesta poco pero se pide poco: probar otro nombre, foto o descripción' },
+  perro:    { e: '🐶', l: 'Perro',    c: '#fee2e2', t: '#b91c1c', pts: 0,   d: 'Se pide poco y cuesta más que el promedio: sacar o reformular' },
+  nuevo:    { e: '🆕', l: 'Sin datos', c: '#f1f5f9', t: '#475569', pts: 0.5, d: 'Todavía no hay consumo suficiente de este plato' },
+}
+const MI_MIN_DIAS = 2         // días servido para clasificarlo
+let consumoMenu = null        // { actualizado, dias: { fecha: { producto: cantidad } } }
+let historicoMenuRows = []    // historico_menu (nombre_norm, fecha)
+let menuDias = {}             // fecha -> Set(nombre_norm) de lo que se ofreció ese día
+let popIdx = {}               // nombre_norm -> { idx, dias, viandas }  idx 1 = se lleva su parte pareja del día
+let miInfo = {}               // nombre_norm -> { clase, pop, costo } (puntajes 0..1 dentro de su grupo)
+let estacionOv = {}           // plato_id -> 'verano' | 'invierno' | 'todo' (corrección manual)
+
+const RE_INVIERNO = /(guiso|locro|sopa|caldo|puchero|estofad|lentej|mondongo|carbonada|polenta|pastel de papa|cazuela|humita|crema de|gratin|osobuco|buseca|ragu|fondue|al horno con papas|lasagn|lasan|canelon)/
+const RE_VERANO = /(ensalad|\bfri[oa]s?\b|vitel|salpicon|gazpacho|ceviche|carpaccio|tabule|bowl|poke|wrap|fruta|helado|vinagreta|palta|caprese|tartar|escabeche|grill|plancha|brochet|mediterran|wok|limon|cous ?cous|quinoa|tomates? rellen|zapallitos? rellen|arroz yamani)/
+function estacionAuto(p){
+  const nn = normNombre(p.nombre)
+  if(RE_INVIERNO.test(nn)) return 'invierno'
+  if(RE_VERANO.test(nn)) return 'verano'
+  return 'todo'
+}
+const estacionDe = p => (p && estacionOv[p.id]) || estacionAuto(p)
+const EST_DEF = { verano: { e: '☀️', l: 'Verano' }, invierno: { e: '❄️', l: 'Invierno' }, todo: { e: '🔄', l: 'Todo el año' } }
+function temporadaDe(fISO){
+  const t = miCfg().temporada
+  if(t && t !== 'auto') return t
+  const m = parseInt(String(fISO || iso(new Date())).slice(5, 7))   // hemisferio sur
+  if(m === 12 || m <= 3) return 'verano'
+  if(m >= 6 && m <= 8) return 'invierno'
+  return 'todo'
+}
+function ptsEstacion(p, fISO){
+  const t = temporadaDe(fISO), e = estacionDe(p)
+  if(t === 'todo') return e === 'todo' ? 0.6 : 0.5
+  if(e === t) return 1
+  return e === 'todo' ? 0.6 : 0
+}
+
+async function miCargar(){
+  try{
+    const r = await sbGet('app_data?key=eq.menu_consumo&select=value')
+    consumoMenu = r[0] && r[0].value || null
+  } catch(e){ console.warn('[Menú inteligente] sin consumo', e) }
+  try{
+    const r = await sbGet('app_data?key=eq.recetario_estacion&select=value')
+    estacionOv = r[0] && r[0].value || {}
+  } catch(e){ console.warn('[Menú inteligente] sin estaciones', e) }
+  menuDias = {}
+  for(const r of historicoMenuRows) if(r.nombre_norm && r.fecha) (menuDias[r.fecha] ??= new Set()).add(r.nombre_norm)
+  if(dbListo && consumoMenu && consumoMenu.desde){
+    try{
+      const rows = await sbGet(`calendario_menu?select=fecha,plato_id&fecha=gte.${consumoMenu.desde}`)
+      for(const r of rows) if(r.plato_id && platoMap[r.plato_id]) (menuDias[r.fecha] ??= new Set()).add(normNombre(platoMap[r.plato_id].nombre))
+    } catch(e){ console.warn('[Menú inteligente] calendario', e) }
+  }
+  calcularPopularidad()
+  calcularClases()
+}
+
+// Cantidad consumida de un plato del menú (nombre exacto o muy parecido)
+function cantConsumo(cons, consTok, nn){
+  if(cons[nn]) return cons[nn]
+  const t = tokensNombre(nn); let best = 0, c = 0
+  for(const [k, tk] of consTok){ const j = jaccard(t, tk); if(j > best){ best = j; c = cons[k] } }
+  return best >= 0.6 ? c : 0
+}
+function calcularPopularidad(){
+  popIdx = {}
+  if(!consumoMenu || !consumoMenu.dias) return
+  const acc = {}
+  for(const [f, prods] of Object.entries(consumoMenu.dias)){
+    const ofrecidos = menuDias[f]
+    if(!ofrecidos || ofrecidos.size < 2) continue
+    const cons = {}
+    for(const [n, c] of Object.entries(prods)){ const k = normNombre(n); cons[k] = (cons[k] || 0) + (Number(c) || 0) }
+    const consTok = Object.keys(cons).map(k => [k, tokensNombre(k)])
+    const pares = [...ofrecidos].map(nn => [nn, cantConsumo(cons, consTok, nn)]).filter(x => x[1] > 0)
+    if(pares.length < 2) continue
+    const tot = pares.reduce((s, x) => s + x[1], 0), n = pares.length
+    for(const [nn, c] of pares){ const a = acc[nn] ??= { s: 0, d: 0, v: 0 }; a.s += c / tot * n; a.d++; a.v += c }
+  }
+  for(const [nn, a] of Object.entries(acc)) popIdx[nn] = { idx: a.s / a.d, dias: a.d, viandas: a.v }
+}
+
+// Clasificación por grupo (vegetarianos contra vegetarianos, con carne contra con carne).
+// Popular: se lleva ≥ 70% de lo que se lleva en promedio un plato de su grupo (Kasavana-Smith).
+// Rentable: como el precio de la vianda es fijo, cuesta ≤ el costo promedio del grupo (ponderado por viandas).
+function grupoDe(p){ return protDe(p) === 'vegetariano' ? 'veg' : 'carne' }
+function pctRank(vals, v){ if(vals.length < 2) return 0.5; let m = 0; for(const x of vals) if(x < v) m++; return m / (vals.length - 1) }
+function calcularClases(){
+  miInfo = {}
+  const pool = platos.filter(p => (p.ingredientes || []).length && calcPlato(p).vianda > 0)
+  for(const g of ['veg', 'carne']){
+    const ps = pool.filter(p => grupoDe(p) === g)
+    if(!ps.length) continue
+    const costos = ps.map(p => calcPlato(p).vianda)
+    const conDatos = ps.filter(p => (popIdx[normNombre(p.nombre)] || {}).dias >= MI_MIN_DIAS)
+    const idxs = conDatos.map(p => popIdx[normNombre(p.nombre)].idx)
+    const prom = idxs.length ? idxs.reduce((s, x) => s + x, 0) / idxs.length : 0
+    const pesoTot = conDatos.reduce((s, p) => s + popIdx[normNombre(p.nombre)].viandas, 0)
+    const costoProm = pesoTot ? conDatos.reduce((s, p) => s + calcPlato(p).vianda * popIdx[normNombre(p.nombre)].viandas, 0) / pesoTot
+                              : costos.reduce((s, x) => s + x, 0) / costos.length
+    for(const p of ps){
+      const nn = normNombre(p.nombre), pi = popIdx[nn], cv = calcPlato(p).vianda
+      let clase = 'nuevo', pop = 0.5
+      if(pi && pi.dias >= MI_MIN_DIAS && prom > 0){
+        pop = pctRank(idxs, pi.idx)
+        const popular = pi.idx >= 0.7 * prom, rentable = cv <= costoProm
+        clase = popular ? (rentable ? 'estrella' : 'vaca') : (rentable ? 'puzzle' : 'perro')
+      }
+      miInfo[nn] = { clase, pop, costo: 1 - pctRank(costos, cv), idx: pi ? pi.idx / (prom || 1) : null, dias: pi ? pi.dias : 0 }
+    }
+  }
+}
+const infoDe = p => p && !p.historico ? miInfo[normNombre(p.nombre)] : null
+function claseDe(p){ const i = infoDe(p); return i ? i.clase : null }
+function puntajeMI(p, fISO){
+  const c = miCfg(), i = infoDe(p) || { pop: 0.5, costo: 0.5, clase: 'nuevo' }
+  const w = [Number(c.pop) || 0, Number(c.costo) || 0, Number(c.estacion) || 0, Number(c.clase) || 0]
+  const tot = w[0] + w[1] + w[2] + w[3]
+  if(tot <= 0) return 0
+  return (w[0] * i.pop + w[1] * i.costo + w[2] * ptsEstacion(p, fISO) + w[3] * CLASES[i.clase].pts) / tot
+}
+
+// ─── Etiquetas en pantalla ──
+function badgeClase(p, corto){
+  const k = claseDe(p); if(!k) return ''
+  const d = CLASES[k], i = infoDe(p)
+  const extra = i && i.idx !== null && i.dias ? ` · se pide ${i.idx.toFixed(2)}× el promedio (${i.dias} días)` : ''
+  return corto ? `<span title="${d.l}: ${d.d}${extra}">${d.e}</span>`
+    : `<span class="badge" style="background:${d.c};color:${d.t}" title="${d.d}${extra}">${d.e} ${d.l}</span>`
+}
+function badgeEstacion(p, editable){
+  if(!p || p.historico) return ''
+  const e = estacionDe(p), d = EST_DEF[e]
+  const tip = `${d.l}${estacionOv[p.id] ? '' : ' (sugerido por el nombre)'}${editable ? ' — tocá para cambiar' : ''}`
+  return `<span class="badge" style="background:#f8fafc;color:#334155;${editable ? 'cursor:pointer' : ''}" title="${tip}" ${editable ? `onclick="event.stopPropagation();ciclarEstacion('${p.id}')"` : ''}>${d.e} ${d.l}</span>`
+}
+async function ciclarEstacion(id){
+  const p = platoMap[id]; if(!p) return
+  const orden = ['verano', 'invierno', 'todo']
+  estacionOv[id] = orden[(orden.indexOf(estacionDe(p)) + 1) % 3]
+  try{ await sbPost('app_data', [{ key: 'recetario_estacion', value: estacionOv }]); toast(`${p.nombre}: ${EST_DEF[estacionOv[id]].l} ✅`) }
+  catch(e){ console.error(e); toast('Error al guardar la temporada') }
+  renderRecetario(); if(Object.keys(cal).length) renderCal()
+}
+function resumenPeriodoMI(){
+  if(!sisOn('inteligente')) return ''
+  const fechas = visibleDates(), cnt = {}, costos = []
+  let n = 0, deTemp = 0, fuera = 0
+  for(const f of fechas) for(const id of (cal[iso(f)] || [])){
+    const p = id ? platoEfectivo(id) : null; if(!p) continue
+    n++
+    const k = claseDe(p); if(k) cnt[k] = (cnt[k] || 0) + 1
+    if(!p.historico){ const v = calcPlato(p).vianda; if(v > 0) costos.push(v) }
+    const t = temporadaDe(iso(f)), e = estacionDe(p)
+    if(t !== 'todo'){ if(e === t) deTemp++; else if(e !== 'todo') fuera++ }
+  }
+  if(!n) return ''
+  const t = temporadaDe(iso(fechas[0]))
+  const partes = Object.keys(CLASES).filter(k => cnt[k]).map(k => `${CLASES[k].e} ${cnt[k]} ${CLASES[k].l.toLowerCase()}`)
+  if(costos.length) partes.push(`costo promedio ${fmt$(costos.reduce((s, x) => s + x, 0) / costos.length)}/vianda`)
+  if(t !== 'todo') partes.push(`${EST_DEF[t].e} ${deTemp} de temporada${fuera ? ` · ${fuera} de ${t === 'verano' ? 'invierno' : 'verano'}` : ''}`)
+  if(!consumoMenu) partes.push('sin datos de consumo todavía')
+  return `<div style="font-size:13px;background:#f8fafc;border:1px solid var(--borde);border-radius:10px;padding:8px 12px;margin-bottom:12px">🧠 <b>Menú inteligente</b> · ${partes.join(' · ')}</div>`
+}
+function renderMIConfig(){
+  const c = miCfg()
+  const num = (k, l) => `<label style="margin:0;font-size:12px;display:flex;flex-direction:column;gap:2px">${l}<input type="number" min="0" max="100" value="${c[k]}" style="width:64px;padding:3px 6px" onchange="setMI('${k}', this.value)"></label>`
+  const act = consumoMenu && consumoMenu.actualizado ? new Date(consumoMenu.actualizado).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : null
+  const nDias = consumoMenu && consumoMenu.dias ? Object.keys(consumoMenu.dias).length : 0
+  const nClas = Object.values(miInfo).filter(i => i.clase !== 'nuevo').length
+  return `<div style="padding:4px 4px 10px 26px;font-size:12.5px;color:var(--gris)">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:6px">
+      ${num('pop', 'Más pedidos')}${num('costo', 'Menor costo')}${num('estacion', 'Temporada')}${num('clase', 'Estrella/vaca…')}
+      <label style="margin:0;font-size:12px;display:flex;flex-direction:column;gap:2px">Temporada actual<select style="padding:3px 6px" onchange="setMI('temporada', this.value)">
+        ${[['auto', 'Automática (dic-mar verano, jun-ago invierno)'], ['verano', '☀️ Verano'], ['invierno', '❄️ Invierno'], ['todo', '🔄 Neutra']].map(([v, l]) => `<option value="${v}" ${c.temporada === v ? 'selected' : ''}>${l}</option>`).join('')}
+      </select></label>
+    </div>
+    ${act ? `Consumo: ${nDias} días (actualizado ${act}) · ${nClas} platos clasificados.` : '⚠️ Todavía no llegó el consumo desde Modificación de pedidos (correr mnInstalarTriggerConsumoMenu() en el Apps Script). Mientras tanto usa costo y temporada.'}
+  </div>`
+}
+function setMI(k, v){
+  reglas.inteligente = { ...miCfg(), [k]: k === 'temporada' ? v : Math.max(0, Math.min(100, parseInt(v) || 0)) }
+  persistirReglas(); renderReglas(); renderRecetario(); if(Object.keys(cal).length) renderCal()
 }
 
 // ─── Generar propuesta automática (reglas estrictas: si no hay plato que cumpla, queda vacío) ──
@@ -1418,6 +1617,7 @@ async function correrGenerador(soloVacios){
         let s = Math.random() * 500
         const lu = sisOn('recencia') ? lastUsedDe(p) : null
         if(lu){ const dd = diasEntre(lu, fi); if(dd >= 0 && dd < 35) s += (35 - dd) * 2e3 }
+        if(sisOn('inteligente')) s -= puntajeMI(p, fi) * 4000   // más pedido, más barato, estrella, de temporada → antes
         if(s < bestS){ bestS = s; best = p }
       }
       return best
@@ -1508,6 +1708,7 @@ async function refrescarCatalogo(){
       } catch(e){}
     }
     costoNiveles = null; calcularNivelesCosto()
+    calcularClases()
     renderRecetario()
     if($('tab-calendario') && $('tab-calendario').style.display !== 'none') renderCal()
   } catch(e){ console.warn('[sync] catálogo', e) }
@@ -1737,7 +1938,7 @@ function renderReglas(){
       <label style="margin:0;cursor:pointer;display:flex;align-items:center;gap:5px;font-size:12px;color:var(--gris)">
         <input type="checkbox" ${sisOn(r.k) ? 'checked' : ''} onchange="toggleSistema('${r.k}', this.checked)"> activa
       </label>
-    </div>`).join('')
+    </div>${r.k === 'inteligente' && sisOn(r.k) ? renderMIConfig() : ''}`).join('')
   const box = $('reglas-list'); if(!box) return
   const fila = (icono, texto, tipo, i) => `<div style="display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid #f1f5f9;font-size:13.5px">
     <span>${icono}</span><span style="flex:1">${esc(texto)}</span>
