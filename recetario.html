@@ -97,6 +97,11 @@ label{font-size:12.5px;font-weight:600;color:var(--gris);display:block;margin-bo
 .slot .quitar:hover{color:#dc2626}
 .slot .crearrec{position:absolute;top:3px;right:24px;border:none;background:none;cursor:pointer;font-size:13px;line-height:1;opacity:.75}
 .slot .crearrec:hover{opacity:1}
+.slot .norot,.mini-slot .norot{border:none;background:none;cursor:pointer;line-height:1;opacity:.35;padding:0}
+.slot .norot{position:absolute;bottom:4px;right:6px;font-size:12px}
+.mini-slot .norot{font-size:10px;flex:none}
+.slot .norot:hover,.mini-slot .norot:hover{opacity:1}
+.tag-nov{display:inline-block;font-size:10.5px;font-weight:700;background:#ede9fe;color:#6d28d9;border-radius:6px;padding:1px 5px;margin-left:3px}
 .mini-slot .crearrec{border:none;background:none;cursor:pointer;font-size:11px;line-height:1;flex:none;padding:0}
 .slot-tag{font-size:10.5px;font-weight:700;letter-spacing:.4px;color:#94a3b8;text-transform:uppercase}
 .aviso-dia{font-size:11.5px;color:#b45309;background:#fef3c7;border-radius:8px;padding:5px 8px}
@@ -623,13 +628,16 @@ function renderRecetario(){
           ? `<button class="btn btn-p btn-sm" onclick="event.stopPropagation();crearDesdeHistorico('${p.id}')">🍳 Crear receta</button>`
           : ''
         return `<div class="rec-card" onclick="abrirDetalle('${p.id}')">
-          <div style="display:flex;gap:6px;flex-wrap:wrap">${histBadge}${badge(pd, (protInferida(p) && !p.historico ? '~' : '') + pd.l)}${simBadge}${aptoRotacion(p) ? '' : '<span class="badge" style="background:#f1f5f9;color:#64748b">⏸ fuera de rotación</span>'}${badgeClase(p)}${badgeEstacion(p, true)}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">${histBadge}${badge(pd, (protInferida(p) && !p.historico ? '~' : '') + pd.l)}${simBadge}${aptoRotacion(p) ? '' : '<span class="badge" style="background:#f1f5f9;color:#64748b">⏸ fuera de rotación</span>'}${badgeClase(p)}${badgeEstacion(p, true)}${tagNovedad(p)}</div>
           <h3>${esc(p.nombre)}</h3>
           <div class="rec-meta"><span>${metaIzq}</span>${metaDer}</div>
           <div class="rec-foot" onclick="event.stopPropagation()">
             <label>Proteína</label>
             <select class="rec-prot" onchange="cambiarProtInline('${p.id}', this.value)">${protOpts(p)}</select>
             ${accion}
+            ${p.en_rotacion === false
+              ? `<button class="btn btn-sm" onclick="event.stopPropagation();setRotacion('${p.id}', true)">▶ Volver a proponer</button>`
+              : `<button class="btn btn-sm" title="El generador no lo vuelve a proponer" onclick="event.stopPropagation();setRotacion('${p.id}', false)">⛔ No proponer</button>`}
           </div>
         </div>`
       }).join('')
@@ -1131,7 +1139,8 @@ function renderCal(){
           <button class="quitar" onclick="event.stopPropagation();quitarSlot('${fi}',${s})">✕</button>
           ${sinReceta(p) ? `<button class="crearrec" title="Cargar receta — queda guardada en producción" onclick="event.stopPropagation();crearRecetaDesdeCal('${fi}',${s})">🍳</button>` : ''}
           <span class="slot-tag">${etiquetas[s]}</span>
-          <b style="font-size:12.5px;line-height:1.25">${esc(p.nombre)}</b>
+          <b style="font-size:12.5px;line-height:1.25">${esc(p.nombre)}${tagNovedad(p)}</b>
+          ${btnNoRot(p.id, fi, s)}
           <span>${badge(pd)} <small style="color:var(--gris)">${p.historico ? '📜 histórico' : fmt$(c.vianda)}</small> <small>${simboloCosto(p)}</small>${cuenta[id] > 1 ? ' <small style="color:#dc2626">🔁</small>' : ''}${sisOn('inteligente') ? ` ${badgeClase(p, true)}${p.historico ? '' : `<span title="${EST_DEF[estacionDe(p)].l}">${estacionDe(p) === 'todo' ? '' : EST_DEF[estacionDe(p)].e}</span>`}` : ''}</span>
         </div>`
       }).join('')
@@ -1153,7 +1162,7 @@ function renderCal(){
       if(!p) return `<div class="mini-slot libre" onclick="abrirPicker('${fi}',${s})" ondragover="event.preventDefault();this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="soltar(event,'${fi}',${s})">+ ${s === 0 ? 'vegetariano' : 'opción ' + (s + 1)}</div>`
       const pd = protDef(protDe(p))
       return `<div class="mini-slot${cuenta[id] > 1 ? ' rep' : ''}" style="background:${pd.c};color:${pd.t};font-weight:600" draggable="true" ondragstart="dragStart(event,'${fi}',${s})" ondragover="event.preventDefault();this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="soltar(event,'${fi}',${s})" onmouseenter="slotHover(event,'${id}')" onmouseleave="slotHoverLeave()" onclick="abrirPicker('${fi}',${s})" title="${esc(p.nombre)} (${pd.l})${cuenta[id] > 1 ? ' — repetido en el mes' : ''}">
-        <span style="overflow:visible;white-space:normal;overflow-wrap:anywhere;line-height:1.25;flex:1">${esc(p.nombre)}</span>${sisOn('inteligente') ? `<span style="font-size:10px">${badgeClase(p, true)}</span>` : ''}${simboloCosto(p) ? `<span style="font-size:10px">${simboloCosto(p)}</span>` : ''}${sinReceta(p) ? `<button class="crearrec" title="Cargar receta — queda guardada en producción" onclick="event.stopPropagation();crearRecetaDesdeCal('${fi}',${s})">🍳</button>` : ''}
+        <span style="overflow:visible;white-space:normal;overflow-wrap:anywhere;line-height:1.25;flex:1">${esc(p.nombre)}${tagNovedad(p) ? ` <span title="Novedad propuesta por el sistema">${/^Variante de /.test(p.descripcion || '') ? '🧬' : '🆕'}</span>` : ''}</span>${btnNoRot(p.id, fi, s)}${sisOn('inteligente') ? `<span style="font-size:10px">${badgeClase(p, true)}</span>` : ''}${simboloCosto(p) ? `<span style="font-size:10px">${simboloCosto(p)}</span>` : ''}${sinReceta(p) ? `<button class="crearrec" title="Cargar receta — queda guardada en producción" onclick="event.stopPropagation();crearRecetaDesdeCal('${fi}',${s})">🍳</button>` : ''}
       </div>`
     }).join('')
     const msgs = validarDia(ids)
@@ -1671,6 +1680,30 @@ const btnFeriado = fi => `<button class="btn btn-sm" style="padding:1px 6px;font
 const cajaFeriado = (fi, chico) => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:#f1f5f9;border-radius:10px;padding:${chico ? 6 : 14}px;color:#475569;font-size:${chico ? 11.5 : 13}px;text-align:center">
   <b>🏖 Feriado</b>${feriadosSistema.has(fi) && feriadosManual[fi] === undefined ? '<small>del sistema</small>' : ''}
   <button class="btn btn-sm" style="font-size:11px;padding:2px 8px" onclick="event.stopPropagation();toggleFeriado('${fi}')">Quitar</button></div>`
+
+// ─── Sacar un plato de la propuesta automática ──
+// Marca el plato "fuera de rotación" (misma columna que el tilde "En rotación" del detalle):
+// el generador no lo vuelve a proponer. Se reactiva desde la tarjeta del recetario.
+async function setRotacion(id, activo, fi, s){
+  const p = platoMap[id]; if(!p) return
+  if(!dbRot && !p.historico){ toast('Falta la columna en_rotacion en la base'); return }
+  try{
+    await sbPatch(p.historico ? 'platos_historicos' : 'platos', 'id=eq.' + encodeURIComponent(p.id), { en_rotacion: activo })
+    p.en_rotacion = activo
+    if(!activo && fi !== undefined && cal[fi]){ cal[fi][s] = null; calDirty = true }
+    toast(activo ? `▶ "${p.nombre.trim()}" vuelve a proponerse` : `⛔ "${p.nombre.trim()}" no se propone más${fi !== undefined ? ' — lo saqué de ese día, tocá 💾 Guardar' : ''}`)
+  } catch(e){ console.error(e); toast('Error al guardar: ' + e.message.slice(0, 80)) }
+  renderRecetario(); if(Object.keys(cal).length) renderCal()
+}
+const btnNoRot = (id, fi, s) => `<button class="norot" title="No proponer más este plato (lo saca de este día y el generador no lo vuelve a elegir)" onclick="event.stopPropagation();setRotacion('${id}', false, '${fi}', ${s})">⛔</button>`
+// Etiqueta de lo que propone el sistema: 🆕 plato que nunca se sirvió, 🧬 creado desde "Variantes de lo que funciona"
+function tagNovedad(p){
+  if(!p || p.historico) return ''
+  const variante = /^Variante de /.test(p.descripcion || '')
+  if(esNovedad(p)) return `<span class="tag-nov" title="${variante ? 'Variante creada desde «Variantes de lo que funciona»' : 'Plato con receta que todavía no se sirvió'} — el generador lo propone para probarlo">${variante ? '🧬' : '🆕'} novedad</span>`
+  if(variante) return `<span class="tag-nov" title="${esc(p.descripcion)}">🧬 variante</span>`
+  return ''
+}
 
 // ─── Generar propuesta automática (reglas estrictas: si no hay plato que cumpla, queda vacío) ──
 const DIAS_SIN_REPETIR_DEF = 21
