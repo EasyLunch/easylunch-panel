@@ -370,12 +370,14 @@ function diasEntre(fa, fb){ return Math.round((Date.parse(fb) - Date.parse(fa)) 
 const TIPOS_FUERA_ROTACION = new Set(['ensalada','sandwich','wrap','tarta','postre'])
 const RE_FUERA_NOMBRE = /(ensalada|tarta|wrap|sandwich|omelet|pechuga de pollo con vegetales|cubos de calabaza|postre|alfajor|brownie|budin de chocolate|torta|agregar|topping|feriado)/
 const normNombre = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+const RE_NO_ES_PLATO = /(^ensalada\b|guarnicion|\bagregar\b|topping|feriado|\badicional\b)/
 function aptoRotacion(p){
   if(p.en_rotacion === false) return false
   const nn = normNombre(p.nombre)
   if(reglas.excluir.some(w => nn.includes(normNombre(w)))) return false
   if(!sisOn('tiposFuera')) return true
   if(p.historico) return !RE_FUERA_NOMBRE.test(nn)
+  if(RE_NO_ES_PLATO.test(nn)) return false   // ej. "Ensalada del día - Guarnición" cargado como plato
   return !TIPOS_FUERA_ROTACION.has(p.tipo)
 }
 function lastUsedDe(p){
@@ -384,6 +386,19 @@ function lastUsedDe(p){
   return a || b || null
 }
 const STOP = new Set(['de','del','la','el','los','las','con','y','a','al','en','sin'])
+// Mismo día: además de la subreceta principal, cuenta como parecido si empieza igual
+// (tortilla / tortilla, milanesa / milanesa) o si la principal es del mismo formato.
+const _clavesDiaC = new WeakMap()
+function clavesDia(p){
+  if(_clavesDiaC.has(p)) return _clavesDiaC.get(p)
+  const w = p.nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(x => x && !STOP.has(x))
+  const ks = new Set([claveDe(p), 'nm:' + (w[0] || '').replace(/s$/, '')])
+  const pr = (p.ingredientes || []).find(i => i.tipo === 'subreceta' && srMap[i.ref_id]?.familia === 'principal')
+  if(pr && typeof formatoSR === 'function') ks.add('fmt:' + formatoSR(srMap[pr.ref_id]))
+  _clavesDiaC.set(p, ks)
+  return ks
+}
+function parecidosDia(a, b){ const kb = clavesDia(b); for(const k of clavesDia(a)) if(kb.has(k)) return true; return false }
 function claveDe(p){
   const pr = (p.ingredientes || []).find(i => i.tipo === 'subreceta' && srMap[i.ref_id]?.familia === 'principal')
   if(pr) return 'sr:' + pr.ref_id
@@ -1004,7 +1019,7 @@ function validarDia(ids){
   if(sisOn('veg')) for(const k of [1, 2]) if(ps[k] && protDe(ps[k]) === 'vegetariano') msgs.push(`La opción ${k + 1} es vegetariana (va proteína)`)
   if(sisOn('prot') && ps[1] && ps[2] && protDe(ps[1]) === protDe(ps[2])) msgs.push('Proteína repetida: ' + protDef(protDe(ps[1])).l)
   if(sisOn('parecidos')) for(let i = 0; i < 3; i++) for(let j = i + 1; j < 3; j++)
-    if(ps[i] && ps[j] && (ps[i].id === ps[j].id || claveDe(ps[i]) === claveDe(ps[j]))) msgs.push('Platos parecidos el mismo día')
+    if(ps[i] && ps[j] && (ps[i].id === ps[j].id || parecidosDia(ps[i], ps[j]))) msgs.push('Platos parecidos el mismo día')
   return [...new Set(msgs)]
 }
 
@@ -1757,7 +1772,7 @@ async function correrGenerador(soloVacios){
       const nn = NN(p), k = KK(p)
       const dia = ocupado[fi] || []
       if(dia.some(x => NN(x) === nn)) return true
-      if(sisOn('parecidos') && dia.some(x => KK(x) === k)) return true
+      if(sisOn('parecidos') && dia.some(x => KK(x) === k || parecidosDia(x, p))) return true
       if(sisOn('repetir') && (nombresPeriodo.has(nn) || (porMes[fi.slice(0, 7)] || []).some(x => NN(x) === nn))) return true
       if(choqueVecino(p, fi)) return true
       const sem = porSem[semanaDe(fi)] || []
