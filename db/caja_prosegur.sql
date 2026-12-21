@@ -171,11 +171,12 @@ begin
     select * into p from public.caja_productos where local = p_local and ref_app = v_ref;
     if p.id is null then
       -- Los productos nuevos de la app entran OCULTOS en la caja (la app puede tener todo habilitado;
-      -- en el local se venden solo los que se eligen en Productos y precios). Los platos del día sí entran visibles.
+      -- en el local se venden solo los que se eligen en Productos y precios). Los platos del día sí entran visibles, salvo los XL.
       insert into public.caja_productos(local, origen, ref_app, nombre, categoria, grupo, tipo, precio_base, del_dia, orden, ultima_sync, img, control_stock, activo)
       values (p_local, 'app', v_ref, it->>'nombre', coalesce(it->>'categoria', ''), coalesce(it->>'grupo', ''), v_tipo,
               v_precio, coalesce((it->>'del_dia')::boolean, false), coalesce((it->>'orden')::int, 0), now(), nullif(trim(it->>'img'), ''),
-              v_tipo in ('vianda','postre','bebida'), coalesce((it->>'del_dia')::boolean, false))
+              v_tipo in ('vianda','postre','bebida'),
+              coalesce((it->>'del_dia')::boolean, false) and (it->>'nombre') !~* '^\s*XL\M')   -- las porciones XL no se venden en el local
       returning * into p;
       -- proveedor: el mismo que otro producto de la categoría; si no hay, Easy Lunch (tabla de db/caja_prosegur_pedidos.sql)
       if to_regclass('public.caja_proveedores') is not null then
