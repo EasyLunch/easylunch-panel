@@ -8,7 +8,10 @@
 //   asignar_bebidas → bebidas habilitadas
 //   mes             → menú de cada día: qué platos tiene hoy cada módulo diario
 //   modulos_fijos   → qué platos tiene cada módulo fijo
-//   platos, bebidas → id y PRECIO DEL PRODUCTO (para Prosegur vale el precio del producto, no el del módulo)
+//   modulos         → precio de cada módulo diario
+//   platos, bebidas → id, foto y precio del producto
+// Precio de las viandas = PRECIO DEL MÓDULO (fijo o diario); si el módulo no tiene precio, el del producto.
+// Postres y bebidas: precio del producto.
 //
 // Cómo se llama:
 //   POST { token, fecha? }          → botón "Sincronizar productos" (token = sesión del panel; cualquier usuario de la caja)
@@ -92,7 +95,7 @@ const si = v => v === 1 || v === '1' || v === true || String(v).toLowerCase() ==
 
 /**
  * Arma la lista de productos de la empresa para una fecha, a partir de las tablas de la app.
- * t = { asignar_modulo, asignar_postre, asignar_bebidas, mes, modulos_fijos, platos, bebidas } (arrays)
+ * t = { asignar_modulo, asignar_postre, asignar_bebidas, mes, modulos_fijos, modulos, platos, bebidas } (arrays)
  * Devuelve { items, avisos, menuEncontrado }.
  */
 export function armarItems(t, empresa, fecha) {
@@ -111,6 +114,7 @@ export function armarItems(t, empresa, fecha) {
   const bebidas = new Map()
   ;[...(t.bebidas || [])].sort((a, b) => Number(b.id) - Number(a.id)).forEach(b => { const k = norm(b.nombre); if (k && !bebidas.has(k)) bebidas.set(k, b) })
   const fijos = new Map((t.modulos_fijos || []).map(m => [norm(m.nombre), m]))
+  const diarios = new Map((t.modulos || []).map(m => [norm(m.nombre), m]))
 
   // menú del día
   const [anio, mes, dia] = fecha.split('-').map(Number)
@@ -120,14 +124,15 @@ export function armarItems(t, empresa, fecha) {
 
   const items = []
   let orden = 0
-  const agregarPlato = (nombre, { categoria, grupo, tipo, del_dia }) => {
+  const agregarPlato = (nombre, { categoria, grupo, tipo, del_dia, precioModulo }) => {
     const p = platos.get(norm(nombre))
-    if (!p) avisos.push(`No encontré "${nombre}" en Platos: entra sin precio.`)
-    else if (!num(p.precio)) avisos.push(`"${nombre}" tiene precio 0 en la app: entra sin precio.`)
+    const precio = num(precioModulo) || (p ? num(p.precio) : null)
+    if (!p) avisos.push(`No encontré "${nombre}" en Platos` + (precio ? '.' : ': entra sin precio.'))
+    else if (!precio) avisos.push(`"${nombre}" tiene precio 0 en la app: entra sin precio.`)
     items.push({
       ref: p ? 'plato:' + p.id : 'nombre:' + norm(nombre),
       nombre: p ? String(p.nombre).replace(/\s+/g, ' ').trim() : nombre,
-      categoria, grupo, tipo, precio: p ? num(p.precio) : null, del_dia: !!del_dia, orden: orden++, img: p ? foto(p.img) : null
+      categoria, grupo, tipo, precio, del_dia: !!del_dia, orden: orden++, img: p ? foto(p.img) : null
     })
   }
   const nombreCategoria = n => String(n).replace(new RegExp('^\\s*' + empresa.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*-\\s*', 'i'), '').trim() || n
@@ -139,7 +144,8 @@ export function armarItems(t, empresa, fecha) {
       const mod = fijos.get(norm(nombreMod))
       if (!mod) { avisos.push(`No encontré el módulo fijo "${nombreMod}".`); continue }
       const cat = tipo === 'postre' ? 'Postres' : nombreCategoria(mod.nombre)
-      for (const pl of lista(mod.platos)) agregarPlato(pl, { categoria: cat, grupo: mod.nombre, tipo, del_dia: false })
+      const precioModulo = tipo === 'vianda' ? num(mod.precio) : null   // viandas: precio del módulo
+      for (const pl of lista(mod.platos)) agregarPlato(pl, { categoria: cat, grupo: mod.nombre, tipo, del_dia: false, precioModulo })
     }
   }
   fijosDe(am, 'vianda')
@@ -154,7 +160,8 @@ export function armarItems(t, empresa, fecha) {
         if (tipo === 'vianda') avisos.push(filaMes ? `El menú del ${fecha} no tiene platos para "${nombreMod}".` : `No hay menú cargado para el ${fecha}.`)
         continue
       }
-      for (const pl of delDia) agregarPlato(pl, { categoria: tipo === 'postre' ? 'Postres' : 'Plato del día', grupo: nombreMod, tipo, del_dia: true })
+      const md = diarios.get(norm(nombreMod)), precioModulo = tipo === 'vianda' && md ? num(md.precio) : null
+      for (const pl of delDia) agregarPlato(pl, { categoria: tipo === 'postre' ? 'Postres' : 'Plato del día', grupo: nombreMod, tipo, del_dia: true, precioModulo })
     }
   }
   diariosDe(am, 'modulo_boolean', 'modulo_empresa', 'vianda')
@@ -206,7 +213,7 @@ async function tabla(nombre) {
   return data
 }
 export async function leerApp() {
-  const nombres = ['asignar_modulo', 'asignar_postre', 'asignar_bebidas', 'mes', 'modulos_fijos', 'platos', 'bebidas']
+  const nombres = ['asignar_modulo', 'asignar_postre', 'asignar_bebidas', 'mes', 'modulos_fijos', 'modulos', 'platos', 'bebidas']
   const datos = await Promise.all(nombres.map(tabla))
   return Object.fromEntries(nombres.map((n, i) => [n, datos[i]]))
 }
