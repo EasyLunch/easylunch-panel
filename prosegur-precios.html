@@ -49,6 +49,9 @@
         .filtros{display:flex;gap:6px;flex-wrap:wrap;}
         .filtro{border:1px solid #e5e7eb;background:white;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;color:#4b5563;}
         .filtro.on{background:#dcfce7;border-color:#86efac;color:#15803d;}
+        .sw{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#4b5563;cursor:pointer;white-space:nowrap;}
+        .sw input{width:18px;height:18px;accent-color:#16a34a;cursor:pointer;}
+        .grupo h2 .gacc{float:right;display:flex;gap:6px;}
         /* listas */
         .grupo{margin-bottom:18px;}
         .grupo h2{font-size:12px;font-weight:700;letter-spacing:1px;color:#6b7280;text-transform:uppercase;margin:0 0 8px 4px;}
@@ -173,6 +176,7 @@
                 <button class="filtro" data-f="preciolocal" type="button">Con precio local</button>
                 <button class="filtro" data-f="fuera" type="button">Fuera de la caja</button>
             </div>
+            <p class="muted" style="font-size:12px;margin:0 0 10px">En la app pueden estar todos los productos habilitados: en la caja aparecen solo los que tienen tildado <b>En la caja</b>. Los productos nuevos que llegan de la app entran ocultos (menos los platos del día); usá <b>Todos</b> o <b>Fuera de la caja</b> para elegirlos.</p>
             <div id="lista-prod"></div>
         </section>
 
@@ -453,7 +457,9 @@ function pintarProductos(){
     });
     $('lista-prod').innerHTML=claves.map(function(k){
         var cat=k.split('|')[1],items=grupos[k];
-        return '<div class="grupo"><h2>'+esc(cat)+' <span class="muted">· '+items.length+'</span></h2><div class="lista">'+
+        var ids=items.map(function(p){return p.id;}).join(','),vis=items.filter(function(p){return p.activo;}).length;
+        var gacc=puedeMostrar()?'<span class="gacc"><button class="btn chico" data-acc="grupo-si" data-ids="'+ids+'" type="button"'+(vis===items.length?' disabled':'')+'>Mostrar todos</button><button class="btn chico" data-acc="grupo-no" data-ids="'+ids+'" type="button"'+(vis===0?' disabled':'')+'>Ocultar todos</button></span>':'';
+        return '<div class="grupo"><h2>'+esc(cat)+' <span class="muted">· '+vis+' de '+items.length+' en la caja</span>'+gacc+'</h2><div class="lista">'+
             '<div class="fila cab"><div>Producto</div><div class="num">Precio app</div><div class="num">Precio local</div><div class="num">Descuento</div><div class="num">Se cobra hoy</div><div></div></div>'+
             items.map(function(p){return filaProducto(p,ahora);}).join('')+'</div></div>';
     }).join('');
@@ -468,6 +474,7 @@ function filaProducto(p,ahora){
     if(pf.lista==null)chips.push('<span class="chip rojo">Sin precio</span>');
     if(Number(p.iva)!==21)chips.push('<span class="chip">IVA '+esc(String(p.iva).replace('.',','))+'%</span>');
     var acc='';
+    if(puedeMostrar())acc+='<label class="sw" title="Mostrar este producto en la caja del local"><input type="checkbox" data-acc="mostrar" data-id="'+p.id+'"'+(p.activo?' checked':'')+'> En la caja</label>';
     if(S.yo.admin){
         if(p.revisar_precio)acc+='<button class="btn chico" data-acc="revisado" data-id="'+p.id+'" type="button" title="Mantener el precio local">Mantener local</button>';
         acc+='<button class="btn chico" data-acc="editar" data-id="'+p.id+'" type="button">'+(p.origen==='app'?'Precio / editar':'Editar')+'</button>';
@@ -481,8 +488,21 @@ function filaProducto(p,ahora){
         '<div class="num" data-l="Precio app">'+base+'</div><div class="num" data-l="Precio local">'+local+'</div><div class="num" data-l="Descuento">'+desc+'</div><div class="num" data-l="Se cobra hoy">'+fin+'</div>'+
         '<div class="acciones">'+acc+'</div></div>';
 }
+function puedeMostrar(){return !!(S.yo&&(S.yo.admin||S.yo.encargado));}
+function mostrarProductos(ids,activo,el){
+    if(el)el.disabled=true;
+    return rpc('caja_productos_mostrar',{p_token:S.token,p_ids:ids,p_activo:activo,p_motivo:''}).then(function(){
+        S.prod.forEach(function(p){if(ids.indexOf(p.id)>=0)p.activo=activo;});S.hist=null;pintarProductos();pintarAlertas&&pintarAlertas();
+    }).catch(function(err){if(el){el.disabled=false;if(el.type==='checkbox')el.checked=!activo;}aviso('aviso',err.message);});
+}
+$('lista-prod').addEventListener('change',function(e){
+    var c=e.target.closest('input[data-acc="mostrar"]');if(!c)return;
+    mostrarProductos([Number(c.getAttribute('data-id'))],c.checked,c);
+});
 $('lista-prod').addEventListener('click',function(e){
-    var b=e.target.closest('[data-acc]');if(!b)return;
+    var g=e.target.closest('[data-acc="grupo-si"],[data-acc="grupo-no"]');
+    if(g){var ids=g.getAttribute('data-ids').split(',').map(Number);mostrarProductos(ids,g.getAttribute('data-acc')==='grupo-si',g);return;}
+    var b=e.target.closest('[data-acc]');if(!b||b.tagName==='INPUT')return;
     var p=S.prod.filter(function(x){return String(x.id)===b.getAttribute('data-id');})[0];if(!p)return;
     if(b.getAttribute('data-acc')==='editar')abrirProducto(p);
     if(b.getAttribute('data-acc')==='revisado'){

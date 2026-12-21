@@ -170,10 +170,12 @@ begin
     if v_precio is null then sin_precio := sin_precio || (it->>'nombre'); end if;
     select * into p from public.caja_productos where local = p_local and ref_app = v_ref;
     if p.id is null then
-      insert into public.caja_productos(local, origen, ref_app, nombre, categoria, grupo, tipo, precio_base, del_dia, orden, ultima_sync, img, control_stock)
+      -- Los productos nuevos de la app entran OCULTOS en la caja (la app puede tener todo habilitado;
+      -- en el local se venden solo los que se eligen en Productos y precios). Los platos del día sí entran visibles.
+      insert into public.caja_productos(local, origen, ref_app, nombre, categoria, grupo, tipo, precio_base, del_dia, orden, ultima_sync, img, control_stock, activo)
       values (p_local, 'app', v_ref, it->>'nombre', coalesce(it->>'categoria', ''), coalesce(it->>'grupo', ''), v_tipo,
               v_precio, coalesce((it->>'del_dia')::boolean, false), coalesce((it->>'orden')::int, 0), now(), nullif(trim(it->>'img'), ''),
-              v_tipo in ('vianda','postre','bebida'))
+              v_tipo in ('vianda','postre','bebida'), coalesce((it->>'del_dia')::boolean, false))
       returning * into p;
       -- proveedor: el mismo que otro producto de la categoría; si no hay, Easy Lunch (tabla de db/caja_prosegur_pedidos.sql)
       if to_regclass('public.caja_proveedores') is not null then
@@ -504,6 +506,22 @@ grant execute on function public.caja_sync_sistema(jsonb, date) to service_role;
 grant execute on function public.caja_catalogo(text) to anon, authenticated;
 grant execute on function public.caja_historial(text, int) to anon, authenticated;
 grant execute on function public.caja_producto_guardar(text, bigint, jsonb, text) to anon, authenticated;
+-- Mostrar u ocultar productos en la caja (uno o varios a la vez). Queda en el historial.
+create or replace function public.caja_productos_mostrar(p_token text, p_ids bigint[], p_activo boolean, p_motivo text default '')
+returns int language plpgsql security definer set search_path = public as $$
+declare u public.panel_usuarios; p public.caja_productos; n int := 0;
+begin
+  u := public.caja__permiso(p_token, 'encargado');
+  for p in select * from public.caja_productos where local = 'prosegur' and id = any(p_ids) and activo is distinct from p_activo loop
+    update public.caja_productos set activo = p_activo, actualizado = now() where id = p.id;
+    perform public.caja__log('prosegur', coalesce(nullif(u.nombre, ''), u.usuario), p.id, null, p.nombre,
+      case when p_activo then 'producto_activado' else 'producto_desactivado' end, null, null, 'manual', p_motivo);
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+grant execute on function public.caja_productos_mostrar(text, bigint[], boolean, text) to anon, authenticated;
+
 grant execute on function public.caja_precio_local(text, bigint, numeric, text) to anon, authenticated;
 grant execute on function public.caja_precio_revisado(text, bigint, text) to anon, authenticated;
 grant execute on function public.caja_descuento_guardar(text, bigint, jsonb, text) to anon, authenticated;
