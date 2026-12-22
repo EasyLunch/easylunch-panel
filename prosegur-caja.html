@@ -471,7 +471,9 @@
         <div class="seg"><button type="button" id="mi-conectar">Conectar impresora</button><button type="button" id="mi-prueba">Imprimir prueba</button></div>
         <div class="seg" id="mi-ancho"><button type="button" data-w="58">Papel 58 mm</button><button type="button" data-w="80">Papel 80 mm</button></div>
         <label style="display:flex;gap:10px;align-items:center;font-size:15px;margin:6px 0"><input type="checkbox" id="mi-auto" style="width:22px;height:22px"> Emitir la comanda automáticamente al cobrar</label>
-        <label style="display:flex;gap:10px;align-items:center;font-size:15px;margin:6px 0"><input type="checkbox" id="mi-sistema" style="width:22px;height:22px"> Imprimir con la impresión del sistema (si la impresora usa una app como RawBT)</label>
+        <div style="font-size:14px;font-weight:700;margin:8px 0 4px">Cómo se conecta</div>
+        <div class="seg" id="mi-modo"><button type="button" data-m="bt">Bluetooth directo</button><button type="button" data-m="rawbt">App RawBT</button><button type="button" data-m="sistema">Impresión del sistema</button></div>
+        <p id="mi-ayuda" style="color:#475569;font-size:13px;margin:4px 0 8px;line-height:1.4"></p>
         <div class="err" id="mi-err"></div>
         <div class="pie"><button class="ok" type="button" data-cerrar>Listo</button></div>
     </div>
@@ -982,15 +984,18 @@ $('mm-ok').onclick=function(){
 };
 
 // ─── comandera (impresora térmica Bluetooth, ESC/POS) ───
-var IMP={dev:null,ch:null,ancho:Number(localStorage.getItem('caja_imp_ancho')||58),auto:localStorage.getItem('caja_imp_auto')==='1',sistema:localStorage.getItem('caja_imp_sistema')==='1'};
+var IMP={dev:null,ch:null,ancho:Number(localStorage.getItem('caja_imp_ancho')||80),auto:localStorage.getItem('caja_imp_auto')==='1',modo:localStorage.getItem('caja_imp_modo')||(localStorage.getItem('caja_imp_sistema')==='1'?'sistema':'bt')};
+var IMP_AYUDA={bt:'Para impresoras con Bluetooth 4.0/BLE: emparejala y tocá Conectar.',rawbt:'Para impresoras con Bluetooth clásico (como la 3nStar RPT006B): instalá la app RawBT, emparejá la impresora dentro de RawBT y listo. No hace falta tocar Conectar.',sistema:'Usa el diálogo de impresión de la tablet. Solo como último recurso: no corta el papel solo.'};
+function impModo(c){if(IMP.modo==='rawbt')return impRawbt(comandaBytes(c));if(IMP.modo==='sistema')return impSistema(c);return impEnviar(comandaBytes(c));}
 var BT_SERV=['000018f0-0000-1000-8000-00805f9b34fb','0000ff00-0000-1000-8000-00805f9b34fb','0000ffe0-0000-1000-8000-00805f9b34fb','0000fee7-0000-1000-8000-00805f9b34fb',
              '49535343-fe7d-4ae5-8fa9-9fafd205e455','e7810a71-73ae-499d-8c15-faa9aef0c3f2','0000ae30-0000-1000-8000-00805f9b34fb'];
 function impEstado(){
     var ok=IMP.dev&&IMP.dev.gatt&&IMP.dev.gatt.connected;
-    $('mi-est').textContent=IMP.sistema?'Imprime con la impresión del sistema':ok?'✓ Conectada: '+(IMP.dev.name||'impresora'):IMP.dev?'Desconectada: '+(IMP.dev.name||'impresora')+' (se reconecta al imprimir)':'Sin impresora conectada';
-    $('mi-auto').checked=IMP.auto;$('mi-sistema').checked=IMP.sistema;
+    $('mi-est').textContent=IMP.modo==='rawbt'?'Imprime a través de la app RawBT':IMP.modo==='sistema'?'Imprime con la impresión del sistema':ok?'✓ Conectada: '+(IMP.dev.name||'impresora'):IMP.dev?'Desconectada: '+(IMP.dev.name||'impresora')+' (se reconecta al imprimir)':'Sin impresora conectada';
+    $('mi-auto').checked=IMP.auto;$('mi-ayuda').textContent=IMP_AYUDA[IMP.modo]||'';$('mi-conectar').style.display=IMP.modo==='bt'?'':'none';
+    [].forEach.call($('mi-modo').querySelectorAll('button'),function(b){b.classList.toggle('on',b.getAttribute('data-m')===IMP.modo);});
     [].forEach.call($('mi-ancho').querySelectorAll('button'),function(b){b.classList.toggle('on',Number(b.getAttribute('data-w'))===IMP.ancho);});
-    $('btn-imp').style.background=ok||IMP.sistema?'#166534':'';
+    $('btn-imp').style.background=ok||IMP.modo!=='bt'?'#166534':'';
 }
 function impConectar(dev){
     if(!navigator.bluetooth)return Promise.reject(new Error('Este navegador no tiene Bluetooth. Usá Chrome en la tablet, o tildá "impresión del sistema".'));
@@ -1038,9 +1043,9 @@ function comandaBytes(c){
     var d=new Date(c.fecha||Date.now());
     nl(String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+'  Venta #'+c.venta);
     b.push(27,97,0);nl(new Array(cols+1).join('-'));
-    b.push(27,69,1);
+    b.push(27,69,1);b.push(29,33,0x01);              // negrita y doble alto
     (c.items||[]).forEach(function(i){envolver(i.cant+' x '+i.nombre,cols).forEach(function(l,k){nl(k?'    '+l:l);});});
-    b.push(27,69,0);nl(new Array(cols+1).join('-'));
+    b.push(29,33,0);b.push(27,69,0);nl(new Array(cols+1).join('-'));
     b.push(27,100,4);                                // avanza 4 líneas
     b.push(29,86,66,0);                              // corte (si la impresora tiene)
     return new Uint8Array(b);
@@ -1057,6 +1062,13 @@ function impEnviar(bytes){
         return sig();
     });
 }
+// Manda los bytes ESC/POS a la app RawBT (Android), que los pasa a la impresora tal cual (con corte).
+function impRawbt(bytes){
+    var bin='';for(var i=0;i<bytes.length;i++)bin+=String.fromCharCode(bytes[i]);
+    if(!/Android/i.test(navigator.userAgent))return Promise.reject(new Error('RawBT funciona solo en tablets o celulares Android.'));
+    window.location.href='intent:base64,'+btoa(bin)+'#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
+    return Promise.resolve();
+}
 function impSistema(c){
     var d=new Date(c.fecha||Date.now());
     $('comanda-print').innerHTML='<div style="text-align:center"><b>EASY LUNCH - PROSEGUR</b><br>COMANDA<div class="g">#'+c.nro+'</div>'+(c.nombre?'<div class="g">'+esc(c.nombre)+'</div>':'')+
@@ -1068,7 +1080,7 @@ function impSistema(c){
 // Pide el número de comanda (y guarda el nombre) y la imprime.
 function emitirComanda(ventaId,nombre){
     return EL.rpc('caja_comanda',{p_token:S.token,p_venta:ventaId,p_nombre:nombre}).then(function(c){
-        var imp=IMP.sistema?impSistema(c):impEnviar(comandaBytes(c));
+        var imp=impModo(c);
         return imp.then(function(){aviso('Comanda #'+c.nro+' impresa.');return c;},function(err){aviso(err.message,true);c.error=err.message;return c;});
     }).catch(function(err){aviso(err.message,true);throw err;});
 }
@@ -1094,11 +1106,11 @@ $('mi-conectar').onclick=function(){
 };
 $('mi-prueba').onclick=function(){
     var c={nro:0,nombre:'Prueba',venta:0,fecha:new Date().toISOString(),items:[{cant:1,nombre:'Latte'},{cant:2,nombre:'Medialunas de jamon y queso'}]};
-    (IMP.sistema?impSistema(c):impEnviar(comandaBytes(c))).then(function(){aviso('Prueba enviada a la impresora.');}).catch(function(err){$('mi-err').textContent=err.message;$('mi-err').style.display='block';});
+    impModo(c).then(function(){aviso('Prueba enviada a la impresora.');}).catch(function(err){$('mi-err').textContent=err.message;$('mi-err').style.display='block';});
 };
 $('mi-ancho').onclick=function(e){var b=e.target.closest('button');if(!b)return;IMP.ancho=Number(b.getAttribute('data-w'));try{localStorage.setItem('caja_imp_ancho',IMP.ancho);}catch(x){}impEstado();};
 $('mi-auto').onchange=function(){IMP.auto=this.checked;try{localStorage.setItem('caja_imp_auto',IMP.auto?'1':'0');}catch(x){}};
-$('mi-sistema').onchange=function(){IMP.sistema=this.checked;try{localStorage.setItem('caja_imp_sistema',IMP.sistema?'1':'0');}catch(x){}impEstado();};
+$('mi-modo').onclick=function(e){var b=e.target.closest('button');if(!b)return;IMP.modo=b.getAttribute('data-m');try{localStorage.setItem('caja_imp_modo',IMP.modo);}catch(x){}impEstado();};
 setTimeout(impEstado,0);
 // ventas del turno
 var MEDIO_TXT={efectivo:'Efectivo',qr:'QR',tarjeta:'Tarjeta',otro:'Otro'};
