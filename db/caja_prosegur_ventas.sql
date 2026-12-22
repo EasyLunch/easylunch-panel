@@ -364,16 +364,26 @@ begin
 end $$;
 
 -- ---------- caja: ventas ----------
+alter table public.caja_ventas add column if not exists descuento_manual jsonb;   -- {tipo, valor, monto, ids, motivo, usuario}
+alter table public.caja_ventas add column if not exists comanda_nro int;          -- número del día para la comanda de cafetería
+alter table public.caja_ventas add column if not exists comanda_nombre text;
+-- el precio unitario guarda 4 decimales: con un descuento manual repartido, precio × cantidad tiene que dar justo el total de la línea
+alter table public.caja_venta_items alter column precio_unit type numeric(14,4);
 -- p_items: [{id, cant}] · p_medio: efectivo | qr | tarjeta | otro
 -- Calcula las líneas de un ticket con la regla de precio vigente AHORA. p_items: [{id, cant}]
 -- Devuelve {lineas: [...], sub, tot}. Falla si algún producto no está disponible o no tiene precio.
 create or replace function public.caja__calcular(p_items jsonb)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
+-- p_items: [{id, cant, dm?}]  o  {items: [...], dman: {tipo: 'pct'|'monto', valor, ids: [id de producto] | null, motivo}}
+-- dman = descuento manual del cajero, sobre todo el ticket (ids null) o sobre los productos elegidos.
 declare it jsonb; p public.caja_productos; pr record; v_cant int; v_sub numeric := 0; v_tot numeric := 0; lineas jsonb := '[]';
         v_dm numeric; v_man numeric; v_final numeric; v_did bigint; v_dnom text;
+        v_items jsonb; v_dman jsonb; v_tipo text; v_val numeric; v_ids bigint[]; v_base numeric := 0; v_n int := 0; v_k int := 0;
+        v_monto numeric; v_resto numeric; v_share numeric; l jsonb; nuevas jsonb := '[]'; v_lt numeric; v_txt text; v_info jsonb := null;
 begin
-  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then raise exception 'El ticket está vacío.'; end if;
-  for it in select * from jsonb_array_elements(p_items) loop
+  if jsonb_typeof(p_items) = 'object' then v_items := p_items->'items'; v_dman := p_items->'dman'; else v_items := p_items; end if;
+  if jsonb_typeof(v_items) is distinct from 'array' or jsonb_array_length(v_items) = 0 then raise exception 'El ticket está vacío.'; end if;
+  for it in select * from jsonb_array_elements(v_items) loop
     v_cant := (it->>'cant')::int;
     if v_cant is null or v_cant < 1 or v_cant > 99 then raise exception 'Cantidad inválida.'; end if;
     select * into p from public.caja_productos where id = (it->>'id')::bigint and local = 'prosegur';
@@ -396,7 +406,40 @@ begin
     v_sub := v_sub + pr.lista * v_cant;
     v_tot := v_tot + round(v_final * v_cant, 2);
   end loop;
-  return jsonb_build_object('lineas', lineas, 'sub', round(v_sub, 2), 'tot', round(v_tot, 2));
+
+  -- descuento manual (se reparte entre las líneas elegidas en proporción a su importe; la última se lleva el redondeo)
+  if v_dman is not null and jsonb_typeof(v_dman) = 'object' then
+    v_tipo := v_dman->>'tipo'; v_val := nullif(v_dman->>'valor', '')::numeric;
+    if v_tipo not in ('pct', 'monto') or v_val is null or v_val <= 0 then raise exception 'El descuento no es válido.'; end if;
+    if v_tipo = 'pct' and v_val > 100 then raise exception 'El descuento no puede ser mayor a 100 %%.'; end if;
+    if jsonb_typeof(v_dman->'ids') = 'array' then
+      v_ids := array(select x::bigint from jsonb_array_elements_text(v_dman->'ids') x);
+    end if;
+    select coalesce(sum((x->>'total')::numeric), 0), count(*) into v_base, v_n
+      from jsonb_array_elements(lineas) x where v_ids is null or (x->>'p')::bigint = any(v_ids);
+    if v_n = 0 or v_base <= 0 then raise exception 'Elegí a qué productos se aplica el descuento.'; end if;
+    v_monto := case when v_tipo = 'pct' then round(v_base * v_val / 100, 2) else least(round(v_val, 2), v_base) end;
+    v_txt := 'Descuento ' || case when v_tipo = 'pct' then trim(to_char(v_val, 'FM990.##')) || '%' else public.caja__plata(v_val) end;
+    v_resto := v_monto;
+    for l in select * from jsonb_array_elements(lineas) loop
+      if v_ids is null or (l->>'p')::bigint = any(v_ids) then
+        v_k := v_k + 1;
+        v_lt := (l->>'total')::numeric;
+        v_share := case when v_k = v_n then v_resto else round(v_monto * v_lt / v_base, 2) end;
+        v_share := least(greatest(v_share, 0), v_lt);
+        v_resto := v_resto - v_share;
+        l := l || jsonb_build_object('total', v_lt - v_share, 'unit', round((v_lt - v_share) / (l->>'cant')::numeric, 4),
+                                     'desc_nombre', case when coalesce(l->>'desc_nombre', '') = '' then v_txt else (l->>'desc_nombre') || ' + ' || v_txt end,
+                                     'dman', v_share);
+      end if;
+      nuevas := nuevas || l;
+    end loop;
+    lineas := nuevas;
+    select coalesce(sum((x->>'total')::numeric), 0) into v_tot from jsonb_array_elements(lineas) x;
+    v_info := jsonb_build_object('tipo', v_tipo, 'valor', v_val, 'monto', v_monto - v_resto, 'ids', to_jsonb(v_ids),
+                                 'motivo', left(coalesce(trim(v_dman->>'motivo'), ''), 120));
+  end if;
+  return jsonb_build_object('lineas', lineas, 'sub', round(v_sub, 2), 'tot', round(v_tot, 2)) || case when v_info is null then '{}'::jsonb else jsonb_build_object('dman', v_info) end;
 end $$;
 
 -- Inserta una venta ya calculada (líneas con precios congelados) y descuenta stock. Devuelve el id.
@@ -423,6 +466,9 @@ begin
       values ('prosegur', coalesce(p_usuario, ''), r.insumo_id, 'venta', -(r.cantidad * (l->>'cant')::numeric), v_id, p.nombre);
     end loop;
   end loop;
+  if p_calc ? 'dman' then
+    update public.caja_ventas set descuento_manual = (p_calc->'dman') || jsonb_build_object('usuario', coalesce(p_usuario, '')) where id = v_id;
+  end if;
   return v_id;
 end $$;
 
@@ -471,10 +517,33 @@ begin
   if v_t is null then return '[]'; end if;
   return coalesce((select json_agg(json_build_object('id', v.id, 'fecha', v.fecha, 'usuario', v.usuario, 'medio', v.medio, 'medio_detalle', v.medio_detalle, 'estado', v.estado,
                      'total', v.total, 'descuento', v.descuento, 'anulada_motivo', v.anulada_motivo, 'anulada_por', v.anulada_por,
+                     'comanda_nro', v.comanda_nro, 'comanda_nombre', v.comanda_nombre, 'descuento_manual', v.descuento_manual,
                      'items', (select json_agg(json_build_object('nombre', i.nombre, 'cantidad', i.cantidad, 'precio_unit', i.precio_unit, 'total', i.total,
                                 'descuento_nombre', i.descuento_nombre) order by i.id) from public.caja_venta_items i where i.venta_id = v.id)) order by v.fecha desc)
                    from public.caja_ventas v where v.turno_id = v_t), '[]');
 end $$;
+
+-- Comanda (cafetería): le da a la venta un número del día (si no tenía) y guarda el nombre que escribe el cajero.
+create or replace function public.caja_comanda(p_token text, p_venta bigint, p_nombre text default null)
+returns json language plpgsql security definer set search_path = public as $$
+declare u public.panel_usuarios; v public.caja_ventas; n int;
+begin
+  u := public.caja__permiso(p_token, 'ver');
+  select * into v from public.caja_ventas where id = p_venta and local = 'prosegur' for update;
+  if v.id is null then raise exception 'No encontré la venta.'; end if;
+  if v.comanda_nro is null then
+    perform pg_advisory_xact_lock(hashtext('caja_comanda_prosegur'));
+    select coalesce(max(comanda_nro), 0) + 1 into n from public.caja_ventas
+     where local = 'prosegur' and (fecha at time zone 'America/Argentina/Buenos_Aires')::date = (now() at time zone 'America/Argentina/Buenos_Aires')::date;
+    update public.caja_ventas set comanda_nro = n where id = v.id;
+  end if;
+  if p_nombre is not null then update public.caja_ventas set comanda_nombre = nullif(left(trim(p_nombre), 40), '') where id = v.id; end if;
+  select * into v from public.caja_ventas where id = p_venta;
+  return json_build_object('venta', v.id, 'nro', v.comanda_nro, 'nombre', v.comanda_nombre, 'fecha', v.fecha, 'usuario', v.usuario,
+                           'items', (select json_agg(json_build_object('cant', i.cantidad, 'nombre', i.nombre, 'categoria', i.categoria) order by i.id)
+                                     from public.caja_venta_items i where i.venta_id = v.id));
+end $$;
+grant execute on function public.caja_comanda(text, bigint, text) to anon, authenticated;
 
 create or replace function public.caja_venta_anular(p_token text, p_id bigint, p_motivo text)
 returns void language plpgsql security definer set search_path = public as $$

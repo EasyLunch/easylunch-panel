@@ -53,6 +53,21 @@
         .prod .pre b{font-size:19px;font-weight:800;}
         .prod .pre s{font-size:12px;color:#94a3b8;}
         .prod .off{position:absolute;top:8px;left:8px;background:#16a34a;color:white;font-size:12px;font-weight:800;border-radius:8px;padding:3px 8px;}
+        .prod .menos{position:absolute;top:8px;left:8px;z-index:2;background:white;border:2px solid #0f172a;color:#0f172a;font-size:24px;font-weight:800;line-height:1;border-radius:999px;width:38px;height:38px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2);}
+        .tot .f.dman{color:#15803d;align-items:center;}
+        .tot .f.dman button{background:none;border:0;color:#b91c1c;font-size:18px;padding:0 4px;margin-left:6px;}
+        .tot .acc{display:flex;gap:8px;margin:6px 0 2px;}
+        .tot .acc button{flex:1;height:40px;border-radius:10px;border:1px solid #cbd5e1;background:white;font-size:14px;font-weight:700;color:#334155;}
+        .tot .acc input{flex:2;height:40px;border-radius:10px;border:1px solid #cbd5e1;padding:0 10px;font-size:15px;min-width:0;}
+        .dm-lista label{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid #f1f5f9;font-size:15px;}
+        .dm-lista input{width:22px;height:22px;}
+        .comanda-box{margin-top:14px;padding:12px;border:1px dashed #cbd5e1;border-radius:14px;text-align:left;}
+        .comanda-box .nro{font-size:30px;font-weight:800;text-align:center;}
+        .comanda-box .fila{display:flex;gap:8px;margin-top:8px;}
+        .comanda-box input{flex:1;height:44px;border:1px solid #cbd5e1;border-radius:10px;padding:0 10px;font-size:16px;min-width:0;}
+        .comanda-box button{height:44px;border-radius:10px;border:0;background:#0f172a;color:white;font-weight:700;padding:0 14px;font-size:15px;}
+        #comanda-print{display:none;}
+        @media print{body *{visibility:hidden !important;}#comanda-print,#comanda-print *{visibility:visible !important;}#comanda-print{display:block !important;position:absolute;left:0;top:0;width:54mm;font:12px/1.3 monospace;color:#000;}#comanda-print .g{font-size:22px;font-weight:800;}@page{margin:2mm;}}
         .prod .cant{position:absolute;top:8px;right:8px;background:#0f172a;color:white;font-size:15px;font-weight:800;border-radius:999px;min-width:32px;height:32px;display:flex;align-items:center;justify-content:center;padding:0 8px;box-shadow:0 2px 6px rgba(0,0,0,.25);}
         .prod.nopre{opacity:.55;}
         .prod.nopre .pre b{font-size:13px;color:#b91c1c;}
@@ -265,6 +280,7 @@
         <button class="ico" id="btn-ventas" type="button" title="Ventas del turno">🧾<span class="txt-l"> Ventas</span></button>
         <button class="ico" id="btn-mov" type="button" title="Ingreso o egreso de efectivo">±<span class="txt-l"> Efectivo</span></button>
         <button class="ico rojo" id="btn-cerrar" type="button" title="Cerrar caja">🔒<span class="txt-l"> Cerrar caja</span></button>
+        <button class="ico" id="btn-imp" type="button" title="Comandera Bluetooth">🖨<span class="txt-l"> Comandera</span></button>
         <button class="ico" id="btn-full" type="button" title="Pantalla completa" aria-label="Pantalla completa">⛶</button>
         <a class="ico solo-admin" href="prosegur-precios.html" title="Productos, precios, stock, cierres y configuración (solo administradores)" style="display:none">⚙<span class="txt-l"> Configuración</span></a>
         <button class="ico" id="btn-salir" type="button" title="Cerrar sesión y entrar con otro usuario">👤<span class="txt-l"> Cambiar usuario</span></button>
@@ -287,6 +303,8 @@
         <div class="tot">
             <div class="f"><span>Subtotal</span><span id="t-sub">$0</span></div>
             <div class="f desc" id="f-desc" style="display:none"><span>Descuentos</span><span id="t-desc">$0</span></div>
+            <div class="f dman" id="f-dman" style="display:none"><span id="t-dman-txt">Descuento</span><span><span id="t-dman">$0</span><button type="button" id="dman-quitar" aria-label="Quitar descuento" title="Quitar descuento">✕</button></span></div>
+            <div class="acc"><input id="t-nombre" type="text" maxlength="40" placeholder="Nombre (comanda)" aria-label="Nombre para la comanda" autocomplete="off"><button type="button" id="btn-dman">% Descuento</button></div>
             <div class="f total"><span>Total</span><span id="t-total">$0</span></div>
             <button class="cobrar" id="cobrar" type="button" disabled>Cobrar</button>
         </div>
@@ -339,6 +357,11 @@
             <h2 id="mc-listo-t">Venta registrada</h2>
             <div class="big" id="mc-listo-vuelto" style="margin:8px 0 0"></div>
             <div style="color:#64748b;font-size:14px" id="mc-listo-sub"></div>
+            <div class="comanda-box" id="mc-comanda" style="display:none">
+                <div class="nro" id="mc-com-nro"></div>
+                <div class="fila"><input id="mc-com-nombre" type="text" maxlength="40" placeholder="Nombre del cliente" aria-label="Nombre para la comanda"><button type="button" id="mc-com-imp">🖨 Emitir comanda</button></div>
+                <div style="font-size:12px;color:#64748b;margin-top:6px" id="mc-com-est"></div>
+            </div>
             <div class="fact" id="mc-fact" style="display:none"></div>
         </div>
         <div class="err" id="mc-err"></div>
@@ -421,6 +444,39 @@
         <div class="pie"><button type="button" data-cerrar>Cancelar</button><button class="ok" id="mm-ok" type="button">Guardar</button></div>
     </div>
 </div>
+
+<!-- descuento manual -->
+<div class="fondo" id="m-dman" role="dialog" aria-modal="true" aria-labelledby="md-tit">
+    <div class="modal">
+        <button class="x" type="button" data-cerrar aria-label="Cerrar">×</button>
+        <h2 id="md-tit">Descuento</h2>
+        <div class="seg" id="md-tipo"><button type="button" data-t="pct" class="on">Porcentaje (%)</button><button type="button" data-t="monto">Monto ($)</button></div>
+        <div class="campo"><label for="md-valor" id="md-valor-l">Porcentaje</label><input id="md-valor" type="number" inputmode="decimal" min="0" step="0.01"></div>
+        <div class="seg" id="md-alc"><button type="button" data-a="todo" class="on">A todo el ticket</button><button type="button" data-a="sel">A algunos productos</button></div>
+        <div class="dm-lista" id="md-lista" style="display:none"></div>
+        <div class="campo"><label for="md-motivo">Motivo (opcional)</label><input id="md-motivo" class="txt" type="text" maxlength="120" placeholder="Ej.: cliente frecuente, producto con detalle"></div>
+        <div style="font-size:14px;color:#15803d;font-weight:700;min-height:20px" id="md-prev"></div>
+        <div class="err" id="md-err"></div>
+        <div class="pie"><button type="button" data-cerrar>Cancelar</button><button class="ok" id="md-ok" type="button">Aplicar</button></div>
+    </div>
+</div>
+
+<!-- comandera -->
+<div class="fondo" id="m-imp" role="dialog" aria-modal="true" aria-labelledby="mi-tit">
+    <div class="modal">
+        <button class="x" type="button" data-cerrar aria-label="Cerrar">×</button>
+        <h2 id="mi-tit">Comandera</h2>
+        <p style="color:#475569;font-size:14px;margin:6px 0 12px">Impresora térmica Bluetooth para las comandas de cafetería. Prendela, emparejala con la tablet desde los ajustes de Bluetooth y tocá <b>Conectar</b>.</p>
+        <div style="font-size:15px;font-weight:700;margin-bottom:10px" id="mi-est">Sin impresora conectada</div>
+        <div class="seg"><button type="button" id="mi-conectar">Conectar impresora</button><button type="button" id="mi-prueba">Imprimir prueba</button></div>
+        <div class="seg" id="mi-ancho"><button type="button" data-w="58">Papel 58 mm</button><button type="button" data-w="80">Papel 80 mm</button></div>
+        <label style="display:flex;gap:10px;align-items:center;font-size:15px;margin:6px 0"><input type="checkbox" id="mi-auto" style="width:22px;height:22px"> Emitir la comanda automáticamente al cobrar</label>
+        <label style="display:flex;gap:10px;align-items:center;font-size:15px;margin:6px 0"><input type="checkbox" id="mi-sistema" style="width:22px;height:22px"> Imprimir con la impresión del sistema (si la impresora usa una app como RawBT)</label>
+        <div class="err" id="mi-err"></div>
+        <div class="pie"><button class="ok" type="button" data-cerrar>Listo</button></div>
+    </div>
+</div>
+<div id="comanda-print"></div>
 
 <!-- cambiar de usuario -->
 <div class="fondo" id="m-salir" role="dialog" aria-modal="true" aria-labelledby="ms-tit">
@@ -506,7 +562,7 @@ function cargar(primera){
 function iniciar(){
     S.token=EL.token();
     if(!S.token){location.href='index.html';return;}
-    try{var t=JSON.parse(sessionStorage.getItem('caja_prosegur_ticket')||'[]');if(Array.isArray(t))S.ticket=t;}catch(e){}
+    try{var t=JSON.parse(sessionStorage.getItem('caja_prosegur_ticket')||'[]');if(Array.isArray(t))S.ticket=t;S.dman=JSON.parse(sessionStorage.getItem('caja_prosegur_dman')||'null');}catch(e){}
     cargar(true).catch(function(err){
         if(/Sesión vencida/.test(err.message)){location.href='index.html';return;}
         $('carga').innerHTML='<b>No se pudo abrir la caja</b><span style="font-weight:400">'+esc(err.message)+'</span><button class="cobrar" style="max-width:260px;height:52px;font-size:16px" onclick="location.reload()">Reintentar</button>';
@@ -547,11 +603,13 @@ function pintarGrid(){
         var off='';
         if(pf.desc)off='<span class="off">'+(pf.desc.tipo==='porcentaje'?'−'+String(Number(pf.desc.valor)).replace('.',',')+'%':'−'+plata(pf.ahorro))+'</span>';
         var pre=pf.lista==null?'<b>Sin precio</b>':(pf.desc?'<s>'+plata(pf.lista)+'</s>':'')+'<b>'+plata(pf.final)+'</b>';
-        return '<button class="prod'+(n?' sel':'')+(pf.lista==null?' nopre':'')+'" data-id="'+p.id+'" type="button" aria-label="'+esc(p.nombre)+', '+(pf.final==null?'sin precio':plata(pf.final))+'">'+img+off+(n?'<span class="cant">'+n+'</span>':'')+
+        return '<button class="prod'+(n?' sel':'')+(pf.lista==null?' nopre':'')+'" data-id="'+p.id+'" type="button" aria-label="'+esc(p.nombre)+', '+(pf.final==null?'sin precio':plata(pf.final))+'">'+img+off+(n?'<span class="cant">'+n+'</span><span class="menos" data-menos="'+p.id+'" role="button" aria-label="Uno menos de '+esc(p.nombre)+'">−</span>':'')+
             '<div class="info">'+(p.sobrante?'<span class="ayer">De ayer</span>':'')+'<div class="nom">'+esc(p.nombre)+'</div><div class="pre">'+pre+'</div></div></button>';
     }).join('');
 }
 $('grid').addEventListener('click',function(e){
+    var m=e.target.closest('[data-menos]');
+    if(m){e.preventDefault();e.stopPropagation();sumar(m.getAttribute('data-menos'),-1);return;}
     var b=e.target.closest('.prod');if(!b)return;
     var p=porId(b.getAttribute('data-id'));if(!p)return;
     if(EL.precioLista(p)==null){aviso('Este producto no tiene precio. Pedile al encargado que lo cargue en el panel.',true);return;}
@@ -559,7 +617,10 @@ $('grid').addEventListener('click',function(e){
 });
 
 // ─── ticket ───
-function guardarTicket(){try{sessionStorage.setItem('caja_prosegur_ticket',JSON.stringify(S.ticket));}catch(e){}}
+function guardarTicket(){
+    if(!S.ticket.length){S.dman=null;if($('t-nombre'))$('t-nombre').value='';}
+    try{sessionStorage.setItem('caja_prosegur_ticket',JSON.stringify(S.ticket));sessionStorage.setItem('caja_prosegur_dman',JSON.stringify(S.dman||null));}catch(e){}
+}
 function sumar(id,d){
     var it=null;for(var i=0;i<S.ticket.length;i++)if(String(S.ticket[i].id)===String(id))it=S.ticket[i];
     if(!it){if(d<=0)return;it={id:id,cant:0};S.ticket.push(it);}
@@ -568,7 +629,13 @@ function sumar(id,d){
     if(it.cant>99)it.cant=99;
     guardarTicket();pintarTicket();pintarGrid();
 }
-function itemsTicket(){return S.ticket.map(function(x){var o={id:x.id,cant:x.cant};if(x.dm)o.dm=x.dm;return o;});}
+function itemsTicket(){
+    var l=S.ticket.map(function(x){var o={id:x.id,cant:x.cant};if(x.dm)o.dm=x.dm;return o;});
+    if(!S.dman)return l;
+    return {items:l,dman:{tipo:S.dman.tipo,valor:S.dman.valor,ids:S.dman.ids?S.dman.ids.map(Number):null,motivo:S.dman.motivo||''}};
+}
+function r2(n){return Math.round(n*100)/100;}
+function dmanTxt(d){return 'Descuento '+(d.tipo==='pct'?String(d.valor).replace('.',',')+'%':plata(d.valor));}
 var DM_OPC=[0,10,15,20];   // descuento para platos del día anterior (hasta 20 %)
 function calcular(){
     var ahora=new Date(),lineas=[],sub=0,desc=0,malas=0;
@@ -582,7 +649,22 @@ function calcular(){
         var l={it:it,p:p,pf:pf,lista:pf.lista*it.cant,total:Math.round(pf.final*it.cant*100)/100};
         sub+=l.lista;desc+=l.lista-l.total;lineas.push(l);
     });
-    return {lineas:lineas,sub:Math.round(sub*100)/100,desc:Math.round(desc*100)/100,total:Math.round((sub-desc)*100)/100,malas:malas,
+    // descuento manual: mismo reparto que en la base (proporcional; la última línea elegida se lleva el redondeo)
+    var dmanMonto=0;
+    if(S.dman){
+        var ids=S.dman.ids?S.dman.ids.map(String):null;
+        var sel=lineas.filter(function(l){return !l.mal&&(!ids||ids.indexOf(String(l.it.id))>=0);});
+        if(ids&&!sel.length){S.dman=null;guardarTicket();}
+        else if(sel.length){
+            var base=sel.reduce(function(a,l){return a+l.total;},0);
+            var monto=S.dman.tipo==='pct'?r2(base*S.dman.valor/100):Math.min(r2(S.dman.valor),base),resto=monto;
+            sel.forEach(function(l,k){
+                var sh=k===sel.length-1?resto:r2(monto*l.total/base);sh=Math.min(Math.max(sh,0),l.total);resto=r2(resto-sh);
+                l.dman=sh;l.total=r2(l.total-sh);desc+=sh;dmanMonto+=sh;
+            });
+        }
+    }
+    return {lineas:lineas,sub:Math.round(sub*100)/100,desc:Math.round(desc*100)/100,total:Math.round((sub-desc)*100)/100,malas:malas,dman:r2(dmanMonto),
             unidades:S.ticket.reduce(function(a,b){return a+b.cant;},0)};
 }
 function pintarTicket(){
@@ -592,12 +674,16 @@ function pintarTicket(){
         var nombre=l.p?l.p.nombre:'Producto';
         if(l.mal)return '<div class="item mal"><div class="l1"><span>'+esc(nombre)+'</span><span>—</span></div><div class="l2"><span class="unit">Ya no está disponible: quitalo del ticket</span><div class="qty"><button type="button" data-id="'+esc(l.it.id)+'" data-d="-999" aria-label="Quitar">✕</button></div></div></div>';
         return '<div class="item"><div class="l1"><span>'+esc(nombre)+'</span><span>'+plata(l.total)+'</span></div>'+
-            '<div class="l2"><span class="unit">'+plata(l.pf.final)+' c/u'+(l.pf.desc?'<span class="d">'+esc(l.pf.desc.nombre)+' −'+plata(l.pf.ahorro)+'</span>':'')+'</span>'+
+            '<div class="l2"><span class="unit">'+plata(l.pf.final)+' c/u'+(l.pf.desc?'<span class="d">'+esc(l.pf.desc.nombre)+' −'+plata(l.pf.ahorro)+'</span>':'')+(l.dman?'<span class="d">'+esc(dmanTxt(S.dman))+' −'+plata(l.dman)+'</span>':'')+'</span>'+
             '<div class="qty"><button type="button" data-id="'+esc(l.it.id)+'" data-d="-1" aria-label="Uno menos">−</button><span class="n">'+l.it.cant+'</span><button type="button" data-id="'+esc(l.it.id)+'" data-d="1" aria-label="Uno más">+</button></div></div>'+
             (l.p.sobrante?'<div class="dm"><span>Plato de ayer · descuento:</span>'+DM_OPC.map(function(v){return '<button type="button" data-dm="'+v+'" data-id="'+esc(l.it.id)+'" class="'+((l.it.dm||0)===v?'on':'')+'">'+(v?v+'%':'Sin')+'</button>';}).join('')+'</div>':'')+'</div>';
     }).join('');
     $('t-sub').textContent=plata(c.sub);
-    $('f-desc').style.display=c.desc>0?'flex':'none';$('t-desc').textContent='−'+plata(c.desc);
+    var dAuto=r2(c.desc-c.dman);
+    $('f-desc').style.display=dAuto>0?'flex':'none';$('t-desc').textContent='−'+plata(dAuto);
+    $('f-dman').style.display=S.dman&&c.dman>0?'flex':'none';
+    if(S.dman){$('t-dman-txt').textContent=dmanTxt(S.dman)+(S.dman.ids?' (algunos productos)':'');$('t-dman').textContent='−'+plata(c.dman);}
+    $('btn-dman').disabled=!c.unidades;
     $('t-total').textContent=plata(c.total);
     var puede=c.unidades>0&&!c.malas;
     $('cobrar').disabled=!puede;$('cobrar2').disabled=!puede;
@@ -613,6 +699,37 @@ $('items').addEventListener('click',function(e){
     var d=Number(b.getAttribute('data-d'));
     sumar(b.getAttribute('data-id'),d===-999?-999:d);
 });
+var MD={tipo:'pct',alc:'todo'};
+function mdSeg(id,attr,val){[].forEach.call($(id).querySelectorAll('button'),function(b){b.classList.toggle('on',b.getAttribute(attr)===val);});}
+function mdPrev(){
+    var v=Number(String($('md-valor').value).replace(',','.')),c=calcular();
+    $('md-valor-l').textContent=MD.tipo==='pct'?'Porcentaje':'Monto en pesos';
+    $('md-lista').style.display=MD.alc==='sel'?'':'none';
+    $('md-prev').textContent=v>0?(MD.tipo==='pct'?v+'% de descuento':plata(v)+' de descuento')+(MD.alc==='sel'?' sobre los productos elegidos':' sobre el total'):'';
+}
+$('btn-dman').onclick=function(){
+    var c=calcular();if(!c.unidades)return;
+    MD.tipo=S.dman?S.dman.tipo:'pct';MD.alc=S.dman&&S.dman.ids?'sel':'todo';
+    $('md-valor').value=S.dman?S.dman.valor:'';$('md-motivo').value=S.dman?S.dman.motivo||'':'';
+    var ids=S.dman&&S.dman.ids?S.dman.ids.map(String):[];
+    $('md-lista').innerHTML=c.lineas.filter(function(l){return !l.mal;}).map(function(l){
+        return '<label><input type="checkbox" value="'+esc(l.it.id)+'"'+(ids.indexOf(String(l.it.id))>=0?' checked':'')+'> '+l.it.cant+'× '+esc(l.p.nombre)+'</label>';}).join('');
+    mdSeg('md-tipo','data-t',MD.tipo);mdSeg('md-alc','data-a',MD.alc);$('md-err').style.display='none';mdPrev();
+    $('m-dman').style.display='flex';setTimeout(function(){$('md-valor').focus();},50);
+};
+$('md-tipo').onclick=function(e){var b=e.target.closest('button');if(!b)return;MD.tipo=b.getAttribute('data-t');mdSeg('md-tipo','data-t',MD.tipo);mdPrev();};
+$('md-alc').onclick=function(e){var b=e.target.closest('button');if(!b)return;MD.alc=b.getAttribute('data-a');mdSeg('md-alc','data-a',MD.alc);mdPrev();};
+$('md-valor').oninput=mdPrev;
+$('md-ok').onclick=function(){
+    var v=Number(String($('md-valor').value).replace(',','.')),err=function(m){$('md-err').textContent=m;$('md-err').style.display='block';};
+    if(!(v>0))return err('Poné el '+(MD.tipo==='pct'?'porcentaje':'monto')+' del descuento.');
+    if(MD.tipo==='pct'&&v>100)return err('El porcentaje no puede ser mayor a 100.');
+    var ids=null;
+    if(MD.alc==='sel'){ids=[].map.call($('md-lista').querySelectorAll('input:checked'),function(x){return x.value;});if(!ids.length)return err('Elegí los productos.');}
+    S.dman={tipo:MD.tipo,valor:v,ids:ids,motivo:$('md-motivo').value.trim()};
+    guardarTicket();pintarTicket();$('m-dman').style.display='none';
+};
+$('dman-quitar').onclick=function(){S.dman=null;guardarTicket();pintarTicket();};
 $('vaciar').onclick=function(){if(!S.ticket.length)return;if(!confirm('¿Vaciar el ticket?'))return;S.ticket=[];guardarTicket();pintarTicket();pintarGrid();};
 $('ver-ticket').onclick=function(){$('ticket').classList.add('abierto');};
 $('cerrar-hoja').onclick=function(){$('ticket').classList.remove('abierto');};
@@ -620,7 +737,7 @@ $('cerrar-hoja').onclick=function(){$('ticket').classList.remove('abierto');};
 // ─── cobro ───
 var C={medio:null,clientId:null,ocupado:false};
 function uuid(){try{return crypto.randomUUID();}catch(e){return Date.now().toString(36)+Math.random().toString(36).slice(2);}}
-function pasoCobro(id){if(id!=='mc-listo'){FC.venta=null;$('mc-fact').style.display='none';}['mc-paso1','mc-ef','mc-tj','mc-qr','mc-listo'].forEach(function(x){$(x).style.display=x===id?'':'none';});
+function pasoCobro(id){if(id!=='mc-listo'){FC.venta=null;$('mc-fact').style.display='none';$('mc-comanda').style.display='none';}['mc-paso1','mc-ef','mc-tj','mc-qr','mc-listo'].forEach(function(x){$(x).style.display=x===id?'':'none';});
     $('mc-pie').style.display=id==='mc-ef'||id==='mc-tj'||(id==='mc-qr'&&QR.manual)?'flex':'none';
     $('mc-confirmar').textContent=id==='mc-tj'?'✓ Pago aprobado':'Confirmar cobro';
     $('mc-pie-qr').style.display=id==='mc-qr'&&!QR.manual?'flex':'none';
@@ -630,7 +747,7 @@ function errCobro(m){$('mc-err').textContent=m||'';$('mc-err').style.display=m?'
 function abrirCobro(){
     if(!S.turno){abrirCaja();return;}
     var c=calcular();if(!c.unidades||c.malas)return;
-    C.medio=null;C.clientId=uuid();errCobro('');QR.manual=false;QR.activo=false;clearTimeout(QR.t);
+    C.medio=null;C.clientId=uuid();errCobro('');QR.manual=false;QR.activo=false;clearTimeout(QR.t);C.nombre=$('t-nombre').value.trim();
     $('mc-total').textContent=plata(c.total);
     pasoCobro('mc-paso1');$('m-cobro').style.display='flex';
 }
@@ -775,7 +892,7 @@ function qrPagado(r){
     $('mc-listo-t').textContent='Venta #'+r.venta_id+' pagada';
     $('mc-listo-vuelto').textContent='';
     $('mc-listo-sub').textContent='QR Mercado Pago · '+plata(r.total);
-    pasoCobro('mc-listo');C.clientId=null;refrescarTurno();facturaDeVenta(r.venta_id,'qr');
+    pasoCobro('mc-listo');C.clientId=null;refrescarTurno();facturaDeVenta(r.venta_id,'qr');postVenta(r.venta_id);
 }
 $('mc-qr-cancelar').onclick=function(){
     var b=$('mc-qr-cancelar');
@@ -820,7 +937,7 @@ $('mc-confirmar').onclick=function(){
         $('mc-listo-vuelto').textContent=v.vuelto!=null&&Number(v.vuelto)>0?'Vuelto '+plata(v.vuelto):'';
         $('mc-listo-sub').textContent=(C.medio==='efectivo'?'Efectivo':C.medio==='tarjeta'?'Tarjeta de '+(C.tipoTj==='credito'?'crédito':'débito'):'QR Mercado Pago')+' · '+plata(v.total);
         pasoCobro('mc-listo');C.clientId=null;
-        refrescarTurno();facturaDeVenta(v.id,C.medio);
+        refrescarTurno();facturaDeVenta(v.id,C.medio);postVenta(v.id);
     })
     .catch(function(err){
         errCobro(err.message);
@@ -863,6 +980,126 @@ $('mm-ok').onclick=function(){
     .catch(function(err){$('mm-err').textContent=err.message;$('mm-err').style.display='block';})
     .then(function(){$('mm-ok').disabled=false;});
 };
+
+// ─── comandera (impresora térmica Bluetooth, ESC/POS) ───
+var IMP={dev:null,ch:null,ancho:Number(localStorage.getItem('caja_imp_ancho')||58),auto:localStorage.getItem('caja_imp_auto')==='1',sistema:localStorage.getItem('caja_imp_sistema')==='1'};
+var BT_SERV=['000018f0-0000-1000-8000-00805f9b34fb','0000ff00-0000-1000-8000-00805f9b34fb','0000ffe0-0000-1000-8000-00805f9b34fb','0000fee7-0000-1000-8000-00805f9b34fb',
+             '49535343-fe7d-4ae5-8fa9-9fafd205e455','e7810a71-73ae-499d-8c15-faa9aef0c3f2','0000ae30-0000-1000-8000-00805f9b34fb'];
+function impEstado(){
+    var ok=IMP.dev&&IMP.dev.gatt&&IMP.dev.gatt.connected;
+    $('mi-est').textContent=IMP.sistema?'Imprime con la impresión del sistema':ok?'✓ Conectada: '+(IMP.dev.name||'impresora'):IMP.dev?'Desconectada: '+(IMP.dev.name||'impresora')+' (se reconecta al imprimir)':'Sin impresora conectada';
+    $('mi-auto').checked=IMP.auto;$('mi-sistema').checked=IMP.sistema;
+    [].forEach.call($('mi-ancho').querySelectorAll('button'),function(b){b.classList.toggle('on',Number(b.getAttribute('data-w'))===IMP.ancho);});
+    $('btn-imp').style.background=ok||IMP.sistema?'#166534':'';
+}
+function impConectar(dev){
+    if(!navigator.bluetooth)return Promise.reject(new Error('Este navegador no tiene Bluetooth. Usá Chrome en la tablet, o tildá "impresión del sistema".'));
+    var p=dev?Promise.resolve(dev):navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:BT_SERV});
+    return p.then(function(d){
+        IMP.dev=d;try{localStorage.setItem('caja_imp_id',d.id);}catch(e){}
+        if(!d._escucha){d._escucha=true;d.addEventListener('gattserverdisconnected',function(){IMP.ch=null;impEstado();});}
+        return d.gatt.connect();
+    }).then(function(srv){return srv.getPrimaryServices();}).then(function(servs){
+        var i=0;
+        function sig(){
+            if(i>=servs.length)throw new Error('La impresora no acepta texto por Bluetooth (probá con la impresión del sistema).');
+            return servs[i++].getCharacteristics().then(function(chs){
+                var ch=chs.filter(function(c){return c.properties.writeWithoutResponse||c.properties.write;})[0];
+                return ch||sig();
+            }).catch(function(e){if(/no acepta/.test(e.message))throw e;return sig();});
+        }
+        return sig();
+    }).then(function(ch){IMP.ch=ch;impEstado();return ch;});
+}
+function impReconectar(){
+    if(IMP.ch&&IMP.dev&&IMP.dev.gatt.connected)return Promise.resolve(IMP.ch);
+    if(IMP.dev)return impConectar(IMP.dev);
+    if(navigator.bluetooth&&navigator.bluetooth.getDevices){
+        var id=localStorage.getItem('caja_imp_id');
+        return navigator.bluetooth.getDevices().then(function(ds){
+            var d=ds.filter(function(x){return x.id===id;})[0]||ds[0];
+            if(!d)throw new Error('No hay comandera conectada. Tocá 🖨 Comandera para conectarla.');
+            return impConectar(d);
+        });
+    }
+    return Promise.reject(new Error('No hay comandera conectada. Tocá 🖨 Comandera para conectarla.'));
+}
+function ascii(t){return String(t==null?'':t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[ñÑ]/g,function(c){return c==='ñ'?'n':'N';}).replace(/[^\x20-\x7E\n]/g,'');}
+function envolver(t,n){var out=[],l='';ascii(t).split(' ').forEach(function(w){if((l+' '+w).trim().length>n){if(l)out.push(l);l=w;while(l.length>n){out.push(l.slice(0,n));l=l.slice(n);}}else l=(l+' '+w).trim();});if(l)out.push(l);return out;}
+function comandaBytes(c){
+    var cols=IMP.ancho===80?48:32,b=[];
+    function txt(t){var s=ascii(t);for(var i=0;i<s.length;i++)b.push(s.charCodeAt(i));}
+    function nl(t){if(t!=null)txt(t);b.push(10);}
+    b.push(27,64);                                   // reset
+    b.push(27,97,1);b.push(27,69,1);nl('EASY LUNCH - PROSEGUR');b.push(27,69,0);nl('COMANDA');
+    b.push(29,33,0x11);nl('#'+c.nro);                // doble alto y ancho
+    if(c.nombre)envolver(c.nombre,Math.floor(cols/2)).forEach(function(l){nl(l);});
+    b.push(29,33,0);
+    var d=new Date(c.fecha||Date.now());
+    nl(String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+'  Venta #'+c.venta);
+    b.push(27,97,0);nl(new Array(cols+1).join('-'));
+    b.push(27,69,1);
+    (c.items||[]).forEach(function(i){envolver(i.cant+' x '+i.nombre,cols).forEach(function(l,k){nl(k?'    '+l:l);});});
+    b.push(27,69,0);nl(new Array(cols+1).join('-'));
+    b.push(27,100,4);                                // avanza 4 líneas
+    b.push(29,86,66,0);                              // corte (si la impresora tiene)
+    return new Uint8Array(b);
+}
+function impEnviar(bytes){
+    return impReconectar().then(function(ch){
+        var i=0,paso=180;
+        function sig(){
+            if(i>=bytes.length)return Promise.resolve();
+            var parte=bytes.slice(i,i+paso);i+=paso;
+            var w=ch.properties.writeWithoutResponse&&ch.writeValueWithoutResponse?ch.writeValueWithoutResponse(parte):ch.writeValue(parte);
+            return w.then(function(){return new Promise(function(r){setTimeout(r,25);});}).then(sig);
+        }
+        return sig();
+    });
+}
+function impSistema(c){
+    var d=new Date(c.fecha||Date.now());
+    $('comanda-print').innerHTML='<div style="text-align:center"><b>EASY LUNCH - PROSEGUR</b><br>COMANDA<div class="g">#'+c.nro+'</div>'+(c.nombre?'<div class="g">'+esc(c.nombre)+'</div>':'')+
+        String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+' · Venta #'+c.venta+'</div><hr>'+
+        (c.items||[]).map(function(i){return '<b>'+i.cant+' x '+esc(i.nombre)+'</b>';}).join('<br>')+'<hr>';
+    window.print();
+    return Promise.resolve();
+}
+// Pide el número de comanda (y guarda el nombre) y la imprime.
+function emitirComanda(ventaId,nombre){
+    return EL.rpc('caja_comanda',{p_token:S.token,p_venta:ventaId,p_nombre:nombre}).then(function(c){
+        var imp=IMP.sistema?impSistema(c):impEnviar(comandaBytes(c));
+        return imp.then(function(){aviso('Comanda #'+c.nro+' impresa.');return c;},function(err){aviso(err.message,true);c.error=err.message;return c;});
+    }).catch(function(err){aviso(err.message,true);throw err;});
+}
+// Después de cobrar: número de comanda en pantalla y, si está configurado, impresión automática.
+function postVenta(ventaId){
+    var box=$('mc-comanda');box.style.display='';box.setAttribute('data-venta',ventaId);
+    $('mc-com-nombre').value=C.nombre||'';$('mc-com-est').textContent='';$('mc-com-nro').textContent='';
+    if(IMP.auto){
+        $('mc-com-est').textContent='Imprimiendo comanda…';
+        emitirComanda(ventaId,C.nombre||null).then(function(c){$('mc-com-nro').textContent='Comanda #'+c.nro;$('mc-com-est').textContent=c.error?'No se imprimió: '+c.error:'Impresa. Podés volver a imprimirla.';$('mc-com-imp').textContent='🖨 Reimprimir';}).catch(function(e){$('mc-com-est').textContent=e.message;});
+    }else $('mc-com-imp').textContent='🖨 Emitir comanda';
+}
+$('mc-com-imp').onclick=function(){
+    var b=$('mc-com-imp'),id=Number($('mc-comanda').getAttribute('data-venta'));if(!id)return;
+    b.disabled=true;$('mc-com-est').textContent='Imprimiendo…';
+    emitirComanda(id,$('mc-com-nombre').value.trim()||null).then(function(c){$('mc-com-nro').textContent='Comanda #'+c.nro;$('mc-com-est').textContent=c.error?'No se imprimió: '+c.error:'Impresa.';b.textContent='🖨 Reimprimir';})
+    .catch(function(e){$('mc-com-est').textContent=e.message;}).then(function(){b.disabled=false;});
+};
+$('btn-imp').onclick=function(){$('mi-err').style.display='none';impEstado();$('m-imp').style.display='flex';};
+$('mi-conectar').onclick=function(){
+    $('mi-err').style.display='none';$('mi-est').textContent='Buscando impresoras…';
+    impConectar(null).catch(function(err){if(err&&err.name==='NotFoundError'){impEstado();return;}$('mi-err').textContent=err.message;$('mi-err').style.display='block';impEstado();});
+};
+$('mi-prueba').onclick=function(){
+    var c={nro:0,nombre:'Prueba',venta:0,fecha:new Date().toISOString(),items:[{cant:1,nombre:'Latte'},{cant:2,nombre:'Medialunas de jamon y queso'}]};
+    (IMP.sistema?impSistema(c):impEnviar(comandaBytes(c))).then(function(){aviso('Prueba enviada a la impresora.');}).catch(function(err){$('mi-err').textContent=err.message;$('mi-err').style.display='block';});
+};
+$('mi-ancho').onclick=function(e){var b=e.target.closest('button');if(!b)return;IMP.ancho=Number(b.getAttribute('data-w'));try{localStorage.setItem('caja_imp_ancho',IMP.ancho);}catch(x){}impEstado();};
+$('mi-auto').onchange=function(){IMP.auto=this.checked;try{localStorage.setItem('caja_imp_auto',IMP.auto?'1':'0');}catch(x){}};
+$('mi-sistema').onchange=function(){IMP.sistema=this.checked;try{localStorage.setItem('caja_imp_sistema',IMP.sistema?'1':'0');}catch(x){}impEstado();};
+setTimeout(impEstado,0);
 // ventas del turno
 var MEDIO_TXT={efectivo:'Efectivo',qr:'QR',tarjeta:'Tarjeta',otro:'Otro'};
 function medioTxt(v){return v.medio==='tarjeta'&&v.medio_detalle&&v.medio_detalle.tipo&&v.medio_detalle.tipo!=='sin dato'?'Tarjeta '+(v.medio_detalle.tipo==='credito'?'crédito':'débito'):(MEDIO_TXT[v.medio]||v.medio);}
@@ -880,13 +1117,18 @@ function cargarVentas(){
             var fb=fx[v.id+'|FACTURA B'],nc=fx[v.id+'|NOTA DE CREDITO B'];
             var chip=!FC.activo?'':fb?(fb.estado==='emitida'?'<span class="fchip" style="background:#dcfce7;color:#166534">FB '+esc(nroFact(fb))+'</span>':'<span class="fchip" style="background:#fef3c7;color:#92400e" title="'+esc(fb.error||'')+'">Factura pendiente</span>'):(FC.modo==='todas'&&v.estado==='pagada'&&factMedio(v.medio)&&(!FC.desde||new Date(v.fecha)>=FC.desde)?'<span class="fchip" style="background:#fef3c7;color:#92400e">Factura pendiente</span>':'');
             if(nc)chip+=nc.estado==='emitida'?'<span class="fchip" style="background:#e0e7ff;color:#3730a3">NC '+esc(nroFact(nc))+'</span>':'<span class="fchip" style="background:#fee2e2;color:#991b1b">Nota de crédito pendiente</span>';
+            if(v.comanda_nro)chip+='<span class="fchip" style="background:#f1f5f9;color:#0f172a">Comanda '+v.comanda_nro+(v.comanda_nombre?' · '+esc(v.comanda_nombre):'')+'</span>';
+            if(v.descuento_manual)chip+='<span class="fchip" style="background:#dcfce7;color:#166534" title="'+esc((v.descuento_manual.usuario||'')+(v.descuento_manual.motivo?': '+v.descuento_manual.motivo:''))+'">Desc. −'+plata(v.descuento_manual.monto)+'</span>';
             return '<div class="v'+(v.estado==='anulada'?' anul':'')+'"><div class="a"><span>#'+v.id+' · '+horaDe(v.fecha)+' · '+esc(medioTxt(v))+chip+'</span><span>'+plata(v.total)+'</span></div>'+
                 '<div class="b">'+it+(v.estado==='anulada'?'<br><b style="color:#b91c1c">Anulada por '+esc(v.anulada_por)+': '+esc(v.anulada_motivo)+'</b>':'')+'</div>'+
+                (v.estado==='pagada'?'<button type="button" data-comanda="'+v.id+'" data-nombre="'+esc(v.comanda_nombre||'')+'">🖨 Comanda</button>':'')+
                 (v.estado==='pagada'&&S.yo&&S.yo.encargado?'<button type="button" data-anular="'+v.id+'">Anular</button>':'')+'</div>';
         }).join('');
     }).catch(function(err){$('mv-lista').innerHTML='<div class="t-vacio">'+esc(err.message)+'</div>';});
 }
 $('mv-lista').addEventListener('click',function(e){
+    var cm=e.target.closest('[data-comanda]');
+    if(cm){cm.disabled=true;emitirComanda(Number(cm.getAttribute('data-comanda')),cm.getAttribute('data-nombre')||null).then(function(){cargarVentas();}).catch(function(){}).then(function(){cm.disabled=false;});return;}
     var b=e.target.closest('[data-anular]');if(!b)return;
     var motivo=prompt('¿Por qué se anula la venta #'+b.getAttribute('data-anular')+'? (el stock vuelve)','');
     if(motivo===null)return;
