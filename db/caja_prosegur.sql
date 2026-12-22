@@ -176,7 +176,7 @@ begin
       values (p_local, 'app', v_ref, it->>'nombre', coalesce(it->>'categoria', ''), coalesce(it->>'grupo', ''), v_tipo,
               v_precio, coalesce((it->>'del_dia')::boolean, false), coalesce((it->>'orden')::int, 0), now(), nullif(trim(it->>'img'), ''),
               v_tipo in ('vianda','postre','bebida'),
-              coalesce((it->>'del_dia')::boolean, false) and (it->>'nombre') !~* '^\s*XL\M')   -- las porciones XL no se venden en el local
+              v_tipo = 'vianda' and coalesce((it->>'del_dia')::boolean, false) and (it->>'nombre') !~* '^\s*XL\M')   -- las porciones XL no se venden en el local; los postres del día entran ocultos
       returning * into p;
       -- proveedor: el mismo que otro producto de la categoría; si no hay, Easy Lunch (tabla de db/caja_prosegur_pedidos.sql)
       if to_regclass('public.caja_proveedores') is not null then

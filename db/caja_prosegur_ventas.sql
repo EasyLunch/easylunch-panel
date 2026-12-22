@@ -364,6 +364,16 @@ begin
 end $$;
 
 -- ---------- caja: ventas ----------
+-- Combos: producto con grupos de opciones. combo = [{"nombre": "Café", "ids": [12, 13]}, {"nombre": "Ensalada o tarta", "categorias": ["Ensaladas", "Tartas"]}]
+--   ids: productos puntuales (pueden estar ocultos en la caja, ej. la fruta) · categorias: cualquier producto visible de esas solapas.
+--   El precio es el del combo; el stock y las recetas se descuentan de lo elegido.
+alter table public.caja_productos add column if not exists combo jsonb;
+create or replace function public.caja__combo_ok(g jsonb, q public.caja_productos)
+returns boolean language sql immutable as $$
+  select (jsonb_typeof(g->'ids') = 'array' and exists (select 1 from jsonb_array_elements_text(g->'ids') x where x::bigint = q.id))
+      or (jsonb_typeof(g->'categorias') = 'array' and q.activo and (q.origen = 'local' or q.en_app) and q.combo is null
+          and exists (select 1 from jsonb_array_elements_text(g->'categorias') x where x = q.categoria))
+$$;
 alter table public.caja_ventas add column if not exists descuento_manual jsonb;   -- {tipo, valor, monto, ids, motivo, usuario}
 alter table public.caja_ventas add column if not exists comanda_nro int;          -- número del día para la comanda de cafetería
 alter table public.caja_ventas add column if not exists comanda_nombre text;
@@ -380,6 +390,7 @@ declare it jsonb; p public.caja_productos; pr record; v_cant int; v_sub numeric 
         v_dm numeric; v_man numeric; v_final numeric; v_did bigint; v_dnom text;
         v_items jsonb; v_dman jsonb; v_tipo text; v_val numeric; v_ids bigint[]; v_base numeric := 0; v_n int := 0; v_k int := 0;
         v_monto numeric; v_resto numeric; v_share numeric; l jsonb; nuevas jsonb := '[]'; v_lt numeric; v_txt text; v_info jsonb := null;
+        v_nom text; v_el jsonb; v_parts text[]; v_gi int; q public.caja_productos;
 begin
   if jsonb_typeof(p_items) = 'object' then v_items := p_items->'items'; v_dman := p_items->'dman'; else v_items := p_items; end if;
   if jsonb_typeof(v_items) is distinct from 'array' or jsonb_array_length(v_items) = 0 then raise exception 'El ticket está vacío.'; end if;
@@ -401,8 +412,26 @@ begin
       v_man := round(pr.lista * (1 - v_dm / 100), 2);
       if v_man < v_final then v_final := v_man; v_did := null; v_dnom := 'Plato de ayer −' || trim(to_char(v_dm, 'FM990')) || '%'; end if;
     end if;
-    lineas := lineas || jsonb_build_object('p', p.id, 'nombre', p.nombre, 'categoria', p.categoria, 'tipo', p.tipo, 'cant', v_cant, 'lista', pr.lista,
-                            'unit', v_final, 'desc_id', v_did, 'desc_nombre', v_dnom, 'total', round(v_final * v_cant, 2), 'iva', p.iva);
+    -- combo: una opción elegida por grupo; el nombre de la línea lleva lo elegido (sale así en la comanda y en la factura)
+    v_nom := p.nombre; v_el := null;
+    if jsonb_typeof(p.combo) = 'array' and jsonb_array_length(p.combo) > 0 then
+      if jsonb_typeof(it->'el') is distinct from 'array' or jsonb_array_length(it->'el') <> jsonb_array_length(p.combo) then
+        raise exception 'Elegí las opciones del combo "%".', p.nombre;
+      end if;
+      v_parts := array[]::text[];
+      for v_gi in 0 .. jsonb_array_length(p.combo) - 1 loop
+        select * into q from public.caja_productos where id = nullif(it->'el'->>v_gi, '')::bigint and local = 'prosegur';
+        if q.id is null or not public.caja__combo_ok(p.combo->v_gi, q) then
+          raise exception 'Una opción del combo "%" ya no está disponible. Volvé a armarlo.', p.nombre;
+        end if;
+        v_parts := v_parts || trim(split_part(q.nombre, ':', 1));
+      end loop;
+      v_nom := p.nombre || ' (' || array_to_string(v_parts, ' + ') || ')';
+      v_el := it->'el';
+    end if;
+    lineas := lineas || (jsonb_build_object('p', p.id, 'nombre', v_nom, 'categoria', p.categoria, 'tipo', p.tipo, 'cant', v_cant, 'lista', pr.lista,
+                            'unit', v_final, 'desc_id', v_did, 'desc_nombre', v_dnom, 'total', round(v_final * v_cant, 2), 'iva', p.iva)
+                        || case when v_el is null then '{}'::jsonb else jsonb_build_object('el', v_el) end);
     v_sub := v_sub + pr.lista * v_cant;
     v_tot := v_tot + round(v_final * v_cant, 2);
   end loop;
@@ -447,6 +476,7 @@ create or replace function public.caja__insertar_venta(p_turno bigint, p_usuario
                                                        p_recibido numeric, p_client_id text, p_mp_order text default null)
 returns bigint language plpgsql security definer set search_path = public as $$
 declare v_id bigint; l jsonb; p public.caja_productos; r public.caja_recetas; v_sub numeric := (p_calc->>'sub')::numeric; v_tot numeric := (p_calc->>'tot')::numeric;
+        v_pid bigint;
 begin
   insert into public.caja_ventas(local, turno_id, usuario, medio, subtotal, descuento, total, recibido, client_id, mp_order_id)
   values ('prosegur', p_turno, coalesce(p_usuario, ''), p_medio, v_sub, v_sub - v_tot, v_tot,
@@ -456,14 +486,18 @@ begin
     insert into public.caja_venta_items(venta_id, producto_id, nombre, categoria, tipo, cantidad, precio_lista, precio_unit, descuento_id, descuento_nombre, total, iva)
     values (v_id, (l->>'p')::bigint, l->>'nombre', l->>'categoria', l->>'tipo', (l->>'cant')::int, (l->>'lista')::numeric, (l->>'unit')::numeric,
             nullif(l->>'desc_id', '')::bigint, l->>'desc_nombre', (l->>'total')::numeric, (l->>'iva')::numeric);
-    select * into p from public.caja_productos where id = (l->>'p')::bigint;
-    if p.id is null then continue; end if;
-    if p.control_stock then
-      insert into public.caja_stock_mov(local, usuario, producto_id, tipo, cantidad, venta_id) values ('prosegur', coalesce(p_usuario, ''), p.id, 'venta', -(l->>'cant')::numeric, v_id);
-    end if;
-    for r in select * from public.caja_recetas where producto_id = p.id loop
-      insert into public.caja_stock_mov(local, usuario, insumo_id, tipo, cantidad, venta_id, motivo)
-      values ('prosegur', coalesce(p_usuario, ''), r.insumo_id, 'venta', -(r.cantidad * (l->>'cant')::numeric), v_id, p.nombre);
+    -- stock: el producto, o en un combo cada cosa elegida
+    for v_pid in select (l->>'p')::bigint where not (l ? 'el')
+                 union all select x::bigint from jsonb_array_elements_text(case when l ? 'el' then l->'el' else '[]'::jsonb end) x loop
+      select * into p from public.caja_productos where id = v_pid;
+      if p.id is null then continue; end if;
+      if p.control_stock then
+        insert into public.caja_stock_mov(local, usuario, producto_id, tipo, cantidad, venta_id) values ('prosegur', coalesce(p_usuario, ''), p.id, 'venta', -(l->>'cant')::numeric, v_id);
+      end if;
+      for r in select * from public.caja_recetas where producto_id = p.id loop
+        insert into public.caja_stock_mov(local, usuario, insumo_id, tipo, cantidad, venta_id, motivo)
+        values ('prosegur', coalesce(p_usuario, ''), r.insumo_id, 'venta', -(r.cantidad * (l->>'cant')::numeric), v_id, p.nombre);
+      end loop;
     end loop;
   end loop;
   if p_calc ? 'dman' then

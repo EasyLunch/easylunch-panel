@@ -83,17 +83,18 @@ export function hoyBA() {
 }
 const num = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : null }
 /**
- * Precios del local por módulo (los que ve el usuario de Prosegur en la app; dic 2026).
- *   fijo: precio fijo · resta: precio del módulo en la app menos ese monto.
- * Tartas, sándwiches y wraps van sin la mini salad de guarnición: $1.500 menos que en la app.
- * Los módulos que no están acá usan el precio del módulo de la app.
+ * Precios del local por módulo: los que ve un empleado de Prosegur en la app (revisado el 22/12/2026),
+ * menos $1.500 en tartas, sándwiches y wraps, que en el local van sin la mini salad de guarnición.
+ * La app no expone de dónde saca esos precios (no coinciden con el precio del módulo ni del plato),
+ * así que quedan fijos acá: si cambian en la app, actualizar esta tabla.
+ * Los módulos que no están acá (ensaladas) usan el precio del módulo de la app, que coincide.
  */
 export const PRECIOS_MODULO = {
   'platos calientes (400gr - 450gr)': { fijo: 11000 },
   'milanesas': { fijo: 11000 },
-  'balance and fit': { fijo: 11000 },
-  'tartas': { resta: 1500 },
-  'sándwiches y wraps': { resta: 1500 }
+  'balance and fit': { fijo: 10500 },
+  'tartas': { fijo: 9500 - 1500 },
+  'sándwiches y wraps': { fijo: 10000 - 1500 }
 }
 export function precioModuloLocal(modulo, precioApp) {
   const r = PRECIOS_MODULO[norm(modulo)]

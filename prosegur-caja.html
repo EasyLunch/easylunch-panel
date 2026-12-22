@@ -61,6 +61,10 @@
         .tot .acc input{flex:2;height:40px;border-radius:10px;border:1px solid #cbd5e1;padding:0 10px;font-size:15px;min-width:0;}
         .dm-lista label{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid #f1f5f9;font-size:15px;}
         .dm-lista input{width:22px;height:22px;}
+        .cb-grupo{margin:10px 0 6px;font-weight:800;font-size:15px;color:#334155;}
+        .cb-ops{display:flex;flex-wrap:wrap;gap:8px;}
+        .cb-ops button{min-height:52px;padding:8px 14px;border-radius:12px;border:2px solid #e2e8f0;background:white;font-size:15px;font-weight:700;color:#334155;text-align:left;max-width:100%;}
+        .cb-ops button.on{border-color:#16a34a;background:#f0fdf4;color:#15803d;}
         .comanda-box{margin-top:14px;padding:12px;border:1px dashed #cbd5e1;border-radius:14px;text-align:left;}
         .comanda-box .nro{font-size:30px;font-weight:800;text-align:center;}
         .comanda-box .fila{display:flex;gap:8px;margin-top:8px;}
@@ -461,6 +465,18 @@
     </div>
 </div>
 
+<!-- combo: elegir las opciones -->
+<div class="fondo" id="m-combo" role="dialog" aria-modal="true" aria-labelledby="mcb-tit">
+    <div class="modal">
+        <button class="x" type="button" data-cerrar aria-label="Cerrar">×</button>
+        <h2 id="mcb-tit">Combo</h2>
+        <div id="mcb-precio" style="font-size:15px;color:#475569;margin:4px 0 6px"></div>
+        <div id="mcb-grupos"></div>
+        <div class="err" id="mcb-err"></div>
+        <div class="pie"><button type="button" data-cerrar>Cancelar</button><button class="ok" id="mcb-ok" type="button">Agregar al ticket</button></div>
+    </div>
+</div>
+
 <!-- comandera -->
 <div class="fondo" id="m-imp" role="dialog" aria-modal="true" aria-labelledby="mi-tit">
     <div class="modal">
@@ -540,6 +556,7 @@
 <script>
 var S={token:null,yo:null,prod:[],desc:[],cat:null,q:'',ticket:[],turno:null};  // ticket: [{id, cant}]
 var EMOJI={vianda:'🍽️',postre:'🍰',bebida:'🥤',cafeteria:'☕',kiosco:'🍫',otro:'🛒'};
+function esCombo(p){return !!(p&&Array.isArray(p.combo)&&p.combo.length);}
 var $=function(id){return document.getElementById(id);};
 var esc=EL.esc,plata=EL.plata;
 function sinTildes(t){return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
@@ -564,7 +581,7 @@ function cargar(primera){
 function iniciar(){
     S.token=EL.token();
     if(!S.token){location.href='index.html';return;}
-    try{var t=JSON.parse(sessionStorage.getItem('caja_prosegur_ticket')||'[]');if(Array.isArray(t))S.ticket=t;S.dman=JSON.parse(sessionStorage.getItem('caja_prosegur_dman')||'null');}catch(e){}
+    try{var t=JSON.parse(sessionStorage.getItem('caja_prosegur_ticket')||'[]');if(Array.isArray(t))S.ticket=t.map(function(x){if(!x.k)x.k=String(x.id);return x;});S.dman=JSON.parse(sessionStorage.getItem('caja_prosegur_dman')||'null');}catch(e){}
     cargar(true).catch(function(err){
         if(/Sesión vencida/.test(err.message)){location.href='index.html';return;}
         $('carga').innerHTML='<b>No se pudo abrir la caja</b><span style="font-weight:400">'+esc(err.message)+'</span><button class="cobrar" style="max-width:260px;height:52px;font-size:16px" onclick="location.reload()">Reintentar</button>';
@@ -588,7 +605,7 @@ $('tabs').addEventListener('click',function(e){
 $('q').addEventListener('input',function(){S.q=this.value;pintarGrid();});
 
 // ─── botones de productos ───
-function cantEnTicket(id){for(var i=0;i<S.ticket.length;i++)if(String(S.ticket[i].id)===String(id))return S.ticket[i].cant;return 0;}
+function cantEnTicket(id){var n=0;for(var i=0;i<S.ticket.length;i++)if(String(S.ticket[i].id)===String(id))n+=S.ticket[i].cant;return n;}
 function pintarGrid(){
     var v=vendibles(),ahora=new Date(),l;
     if(S.cat==='__buscar'){
@@ -611,28 +628,74 @@ function pintarGrid(){
 }
 $('grid').addEventListener('click',function(e){
     var m=e.target.closest('[data-menos]');
-    if(m){e.preventDefault();e.stopPropagation();sumar(m.getAttribute('data-menos'),-1);return;}
+    if(m){e.preventDefault();e.stopPropagation();
+        // en un combo baja la última línea que se agregó de ese combo
+        var ls=S.ticket.filter(function(x){return String(x.id)===m.getAttribute('data-menos');});
+        if(ls.length)sumar(ls[ls.length-1].k,-1);return;}
     var b=e.target.closest('.prod');if(!b)return;
     var p=porId(b.getAttribute('data-id'));if(!p)return;
     if(EL.precioLista(p)==null){aviso('Este producto no tiene precio. Pedile al encargado que lo cargue en el panel.',true);return;}
-    sumar(p.id,1);
+    if(esCombo(p)){abrirCombo(p);return;}
+    sumar(String(p.id),1);
 });
+
+// ─── combos ───
+// grupo = {nombre, ids?: [productos puntuales], categorias?: [solapas]} · mismo criterio que caja__combo_ok en la base
+function opcionesGrupo(g){
+    var ids=(g.ids||[]).map(String),cats=g.categorias||[];
+    return S.prod.filter(function(q){
+        if(ids.indexOf(String(q.id))>=0)return true;
+        return cats.indexOf(q.categoria)>=0&&EL.enCaja(q)&&!esCombo(q);
+    }).sort(function(a,b){return ids.length?ids.indexOf(String(a.id))-ids.indexOf(String(b.id)):(a.orden-b.orden)||a.nombre.localeCompare(b.nombre,'es');});
+}
+function comboOk(p,el){
+    if(!Array.isArray(el)||el.length!==p.combo.length)return false;
+    return p.combo.every(function(g,i){return opcionesGrupo(g).some(function(q){return String(q.id)===String(el[i]);});});
+}
+function nombreCorto(q){return String(q.nombre).split(':')[0].trim();}
+function nombreLinea(it,p){
+    if(!p)return 'Producto';
+    if(!esCombo(p)||!it.el)return p.nombre;
+    return p.nombre+' ('+it.el.map(function(id){var q=porId(id);return q?nombreCorto(q):'?';}).join(' + ')+')';
+}
+var CB={p:null,el:[]};
+function abrirCombo(p){
+    CB.p=p;CB.el=p.combo.map(function(g){var o=opcionesGrupo(g);return o.length===1?o[0].id:null;});
+    $('mcb-tit').textContent=p.nombre;
+    $('mcb-precio').textContent=plata(EL.precioFinal(p,S.desc,new Date()).final)+' · elegí una opción de cada grupo';
+    $('mcb-err').style.display='none';pintarCombo();$('m-combo').style.display='flex';
+}
+function pintarCombo(){
+    $('mcb-grupos').innerHTML=CB.p.combo.map(function(g,i){
+        var o=opcionesGrupo(g);
+        return '<div class="cb-grupo">'+esc(g.nombre||('Opción '+(i+1)))+'</div><div class="cb-ops">'+
+            (o.length?o.map(function(q){return '<button type="button" data-g="'+i+'" data-q="'+q.id+'" class="'+(String(CB.el[i])===String(q.id)?'on':'')+'">'+esc(nombreCorto(q))+'</button>';}).join(''):'<span style="color:#b91c1c">No hay opciones disponibles hoy.</span>')+'</div>';
+    }).join('');
+}
+$('mcb-grupos').onclick=function(e){var b=e.target.closest('button[data-g]');if(!b)return;CB.el[Number(b.getAttribute('data-g'))]=Number(b.getAttribute('data-q'));pintarCombo();};
+$('mcb-ok').onclick=function(){
+    var falta=CB.p.combo.filter(function(g,i){return CB.el[i]==null;})[0];
+    if(falta){$('mcb-err').textContent='Elegí: '+(falta.nombre||'todas las opciones')+'.';$('mcb-err').style.display='block';return;}
+    sumar(CB.p.id+':'+CB.el.join('-'),1,CB.el.slice());
+    $('m-combo').style.display='none';
+};
 
 // ─── ticket ───
 function guardarTicket(){
     if(!S.ticket.length){S.dman=null;if($('t-nombre'))$('t-nombre').value='';}
     try{sessionStorage.setItem('caja_prosegur_ticket',JSON.stringify(S.ticket));sessionStorage.setItem('caja_prosegur_dman',JSON.stringify(S.dman||null));}catch(e){}
 }
-function sumar(id,d){
-    var it=null;for(var i=0;i<S.ticket.length;i++)if(String(S.ticket[i].id)===String(id))it=S.ticket[i];
-    if(!it){if(d<=0)return;it={id:id,cant:0};S.ticket.push(it);}
+// k = clave de la línea: el id del producto, o en los combos id + lo elegido (cada armado distinto va en su línea)
+function sumar(k,d,el){
+    k=String(k);var it=null;for(var i=0;i<S.ticket.length;i++)if(S.ticket[i].k===k)it=S.ticket[i];
+    if(!it){if(d<=0)return;it={k:k,id:Number(k.split(':')[0]),cant:0};if(el)it.el=el;S.ticket.push(it);}
     it.cant+=d;
     if(it.cant<=0)S.ticket=S.ticket.filter(function(x){return x!==it;});
     if(it.cant>99)it.cant=99;
     guardarTicket();pintarTicket();pintarGrid();
 }
 function itemsTicket(){
-    var l=S.ticket.map(function(x){var o={id:x.id,cant:x.cant};if(x.dm)o.dm=x.dm;return o;});
+    var l=S.ticket.map(function(x){var o={id:x.id,cant:x.cant};if(x.dm)o.dm=x.dm;if(x.el)o.el=x.el;return o;});
     if(!S.dman)return l;
     return {items:l,dman:{tipo:S.dman.tipo,valor:S.dman.valor,ids:S.dman.ids?S.dman.ids.map(Number):null,motivo:S.dman.motivo||''}};
 }
@@ -642,7 +705,7 @@ var DM_OPC=[0,10,15,20];   // descuento para platos del día anterior (hasta 20 
 function calcular(){
     var ahora=new Date(),lineas=[],sub=0,desc=0,malas=0;
     S.ticket.forEach(function(it){
-        var p=porId(it.id),ok=p&&EL.enCaja(p)&&EL.precioLista(p)!=null;
+        var p=porId(it.id),ok=p&&EL.enCaja(p)&&EL.precioLista(p)!=null&&(!esCombo(p)||comboOk(p,it.el));
         if(!ok){malas++;lineas.push({it:it,p:p,mal:true});return;}
         var pf=EL.precioFinal(p,S.desc,ahora);
         if(it.dm&&p.sobrante){var man=Math.round(pf.lista*(1-it.dm/100)*100)/100;
@@ -673,12 +736,12 @@ function pintarTicket(){
     var c=calcular();
     if(!c.lineas.length)$('items').innerHTML='<div class="t-vacio">Tocá un producto para agregarlo al ticket.</div>';
     else $('items').innerHTML=c.lineas.map(function(l){
-        var nombre=l.p?l.p.nombre:'Producto';
-        if(l.mal)return '<div class="item mal"><div class="l1"><span>'+esc(nombre)+'</span><span>—</span></div><div class="l2"><span class="unit">Ya no está disponible: quitalo del ticket</span><div class="qty"><button type="button" data-id="'+esc(l.it.id)+'" data-d="-999" aria-label="Quitar">✕</button></div></div></div>';
+        var nombre=nombreLinea(l.it,l.p);
+        if(l.mal)return '<div class="item mal"><div class="l1"><span>'+esc(nombre)+'</span><span>—</span></div><div class="l2"><span class="unit">Ya no está disponible: quitalo del ticket</span><div class="qty"><button type="button" data-id="'+esc(l.it.k)+'" data-d="-999" aria-label="Quitar">✕</button></div></div></div>';
         return '<div class="item"><div class="l1"><span>'+esc(nombre)+'</span><span>'+plata(l.total)+'</span></div>'+
             '<div class="l2"><span class="unit">'+plata(l.pf.final)+' c/u'+(l.pf.desc?'<span class="d">'+esc(l.pf.desc.nombre)+' −'+plata(l.pf.ahorro)+'</span>':'')+(l.dman?'<span class="d">'+esc(dmanTxt(S.dman))+' −'+plata(l.dman)+'</span>':'')+'</span>'+
-            '<div class="qty"><button type="button" data-id="'+esc(l.it.id)+'" data-d="-1" aria-label="Uno menos">−</button><span class="n">'+l.it.cant+'</span><button type="button" data-id="'+esc(l.it.id)+'" data-d="1" aria-label="Uno más">+</button></div></div>'+
-            (l.p.sobrante?'<div class="dm"><span>Plato de ayer · descuento:</span>'+DM_OPC.map(function(v){return '<button type="button" data-dm="'+v+'" data-id="'+esc(l.it.id)+'" class="'+((l.it.dm||0)===v?'on':'')+'">'+(v?v+'%':'Sin')+'</button>';}).join('')+'</div>':'')+'</div>';
+            '<div class="qty"><button type="button" data-id="'+esc(l.it.k)+'" data-d="-1" aria-label="Uno menos">−</button><span class="n">'+l.it.cant+'</span><button type="button" data-id="'+esc(l.it.k)+'" data-d="1" aria-label="Uno más">+</button></div></div>'+
+            (l.p.sobrante?'<div class="dm"><span>Plato de ayer · descuento:</span>'+DM_OPC.map(function(v){return '<button type="button" data-dm="'+v+'" data-id="'+esc(l.it.k)+'" class="'+((l.it.dm||0)===v?'on':'')+'">'+(v?v+'%':'Sin')+'</button>';}).join('')+'</div>':'')+'</div>';
     }).join('');
     $('t-sub').textContent=plata(c.sub);
     var dAuto=r2(c.desc-c.dman);
@@ -696,7 +759,7 @@ function pintarTicket(){
 }
 $('items').addEventListener('click',function(e){
     var m=e.target.closest('button[data-dm]');
-    if(m){var it=S.ticket.filter(function(x){return String(x.id)===m.getAttribute('data-id');})[0];if(it){it.dm=Number(m.getAttribute('data-dm'))||0;guardarTicket();pintarTicket();}return;}
+    if(m){var it=S.ticket.filter(function(x){return x.k===m.getAttribute('data-id');})[0];if(it){it.dm=Number(m.getAttribute('data-dm'))||0;guardarTicket();pintarTicket();}return;}
     var b=e.target.closest('button[data-d]');if(!b)return;
     var d=Number(b.getAttribute('data-d'));
     sumar(b.getAttribute('data-id'),d===-999?-999:d);
@@ -715,7 +778,7 @@ $('btn-dman').onclick=function(){
     $('md-valor').value=S.dman?S.dman.valor:'';$('md-motivo').value=S.dman?S.dman.motivo||'':'';
     var ids=S.dman&&S.dman.ids?S.dman.ids.map(String):[];
     $('md-lista').innerHTML=c.lineas.filter(function(l){return !l.mal;}).map(function(l){
-        return '<label><input type="checkbox" value="'+esc(l.it.id)+'"'+(ids.indexOf(String(l.it.id))>=0?' checked':'')+'> '+l.it.cant+'× '+esc(l.p.nombre)+'</label>';}).join('');
+        return '<label><input type="checkbox" value="'+esc(l.it.id)+'"'+(ids.indexOf(String(l.it.id))>=0?' checked':'')+'> '+l.it.cant+'× '+esc(nombreLinea(l.it,l.p))+'</label>';}).join('');
     mdSeg('md-tipo','data-t',MD.tipo);mdSeg('md-alc','data-a',MD.alc);$('md-err').style.display='none';mdPrev();
     $('m-dman').style.display='flex';setTimeout(function(){$('md-valor').focus();},50);
 };
