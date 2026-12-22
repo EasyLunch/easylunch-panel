@@ -426,7 +426,8 @@ begin
         end if;
         v_parts := v_parts || trim(split_part(q.nombre, ':', 1));
       end loop;
-      v_nom := p.nombre || ' (' || array_to_string(v_parts, ' + ') || ')';
+      -- combos: 'Combo: Latte + Tostado de jamón y queso' (el nombre del combo ya describe las opciones); otros (latte saborizado): 'Latte saborizado (Caramelo)'
+      v_nom := case when p.categoria = 'Combos' then 'Combo: ' || array_to_string(v_parts, ' + ') else p.nombre || ' (' || array_to_string(v_parts, ' + ') || ')' end;
       v_el := it->'el';
     end if;
     lineas := lineas || (jsonb_build_object('p', p.id, 'nombre', v_nom, 'categoria', p.categoria, 'tipo', p.tipo, 'cant', v_cant, 'lista', pr.lista,

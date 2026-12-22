@@ -656,7 +656,8 @@ function nombreCorto(q){return String(q.nombre).split(':')[0].trim();}
 function nombreLinea(it,p){
     if(!p)return 'Producto';
     if(!esCombo(p)||!it.el)return p.nombre;
-    return p.nombre+' ('+it.el.map(function(id){var q=porId(id);return q?nombreCorto(q):'?';}).join(' + ')+')';
+    var partes=it.el.map(function(id){var q=porId(id);return q?nombreCorto(q):'?';}).join(' + ');
+    return p.categoria==='Combos'?'Combo: '+partes:p.nombre+' ('+partes+')';   // igual que en la base
 }
 var CB={p:null,el:[]};
 function abrirCombo(p){

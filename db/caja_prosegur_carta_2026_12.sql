@@ -78,3 +78,13 @@ where local = 'prosegur' and origen = 'local' and nombre = 'Latte saborizado' an
 
 -- 3) postres: fuera de la caja por ahora (siguen disponibles dentro de los combos)
 update public.caja_productos set activo = false, actualizado = now() where local = 'prosegur' and categoria = 'Postres' and activo;
+
+-- 4) (22/12) desayunos y meriendas: el nombre es lo que incluyen
+update public.caja_productos c set nombre = n.nuevo, actualizado = now()
+from (values ('Desayuno salado',   'Cortado o latte + 2 medialunas de jamón y queso o chipá sándwich'),
+             ('Desayuno completo', 'Latte o flat white + tostado de jamón y queso + fruta'),
+             ('Desayuno liviano',  'Espresso o cortado + fruta del día'),
+             ('Merienda dulce',    'Cortado o latte + budín o cookie'),
+             ('Merienda alfajor',  'Cortado + alfajor de maicena'),
+             ('Merienda salada',   'Cortado o latte + tostado de jamón y queso')) n(viejo, nuevo)
+where c.local = 'prosegur' and c.origen = 'local' and c.nombre = n.viejo;
