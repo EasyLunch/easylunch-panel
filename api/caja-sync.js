@@ -82,6 +82,28 @@ export function hoyBA() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 }
 const num = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : null }
+/**
+ * Precios del local por módulo (los que ve el usuario de Prosegur en la app; dic 2026).
+ *   fijo: precio fijo · resta: precio del módulo en la app menos ese monto.
+ * Tartas, sándwiches y wraps van sin la mini salad de guarnición: $1.500 menos que en la app.
+ * Los módulos que no están acá usan el precio del módulo de la app.
+ */
+export const PRECIOS_MODULO = {
+  'platos calientes (400gr - 450gr)': { fijo: 11000 },
+  'milanesas': { fijo: 11000 },
+  'balance and fit': { fijo: 11000 },
+  'tartas': { resta: 1500 },
+  'sándwiches y wraps': { resta: 1500 }
+}
+export function precioModuloLocal(modulo, precioApp) {
+  const r = PRECIOS_MODULO[norm(modulo)]
+  if (!r) return num(precioApp)
+  if (r.fijo) return r.fijo
+  const p = num(precioApp)
+  return p && p - r.resta > 0 ? p - r.resta : p
+}
+/** En el local las tartas, sándwiches y wraps no llevan mini salad: se saca del nombre. */
+export const sinMiniSalad = n => String(n).replace(/\s*\+\s*mini\s*salad[^,]*$/i, '').trim()
 /** Foto de la app: URL completa (si viene relativa se completa con el dominio de la app). */
 export function foto(v) {
   const s = String(v || '').trim()
@@ -112,7 +134,8 @@ export function armarItems(t, empresa, fecha) {
     const k = norm(p.nombre); if (k && !platos.has(k)) platos.set(k, p)
   })
   const bebidas = new Map()
-  ;[...(t.bebidas || [])].sort((a, b) => Number(b.id) - Number(a.id)).forEach(b => { const k = norm(b.nombre); if (k && !bebidas.has(k)) bebidas.set(k, b) })
+  // la app toma las bebidas de las empresas de la tabla bebida_empresa (precio incluido); bebidas queda de respaldo
+  ;[t.bebida_empresa, t.bebidas].forEach(tabla => [...(tabla || [])].sort((a, b) => Number(b.id) - Number(a.id)).forEach(b => { const k = norm(b.nombre); if (k && !bebidas.has(k)) bebidas.set(k, b) }))
   const fijos = new Map((t.modulos_fijos || []).map(m => [norm(m.nombre), m]))
   const diarios = new Map((t.modulos || []).map(m => [norm(m.nombre), m]))
 
@@ -131,7 +154,7 @@ export function armarItems(t, empresa, fecha) {
     else if (!precio) avisos.push(`"${nombre}" tiene precio 0 en la app: entra sin precio.`)
     items.push({
       ref: p ? 'plato:' + p.id : 'nombre:' + norm(nombre),
-      nombre: p ? String(p.nombre).replace(/\s+/g, ' ').trim() : nombre,
+      nombre: sinMiniSalad(p ? String(p.nombre).replace(/\s+/g, ' ').trim() : nombre),
       categoria, grupo, tipo, precio, del_dia: !!del_dia, orden: orden++, img: p ? foto(p.img) : null
     })
   }
@@ -143,8 +166,9 @@ export function armarItems(t, empresa, fecha) {
     for (const nombreMod of lista(fila.id_modulo_fijo)) {
       const mod = fijos.get(norm(nombreMod))
       if (!mod) { avisos.push(`No encontré el módulo fijo "${nombreMod}".`); continue }
-      const cat = tipo === 'postre' ? 'Postres' : nombreCategoria(mod.nombre)
-      const precioModulo = tipo === 'vianda' ? num(mod.precio) : null   // viandas: precio del módulo
+      // las ensaladas de todos los módulos van juntas en una sola pantalla
+      const cat = tipo === 'postre' ? 'Postres' : norm(mod.categoria) === 'ensaladas' || /ensalada/i.test(mod.nombre) ? 'Ensaladas' : nombreCategoria(mod.nombre)
+      const precioModulo = tipo === 'vianda' ? precioModuloLocal(mod.nombre, mod.precio) : null   // viandas: precio del módulo (con los ajustes del local)
       for (const pl of lista(mod.platos)) agregarPlato(pl, { categoria: cat, grupo: mod.nombre, tipo, del_dia: false, precioModulo })
     }
   }
@@ -160,7 +184,7 @@ export function armarItems(t, empresa, fecha) {
         if (tipo === 'vianda') avisos.push(filaMes ? `El menú del ${fecha} no tiene platos para "${nombreMod}".` : `No hay menú cargado para el ${fecha}.`)
         continue
       }
-      const md = diarios.get(norm(nombreMod)), precioModulo = tipo === 'vianda' && md ? num(md.precio) : null
+      const md = diarios.get(norm(nombreMod)), precioModulo = tipo === 'vianda' && md ? precioModuloLocal(nombreMod, md.precio) : null
       for (const pl of delDia) agregarPlato(pl, { categoria: tipo === 'postre' ? 'Postres' : 'Plato del día', grupo: nombreMod, tipo, del_dia: true, precioModulo })
     }
   }
@@ -174,7 +198,8 @@ export function armarItems(t, empresa, fecha) {
       const p = b ? null : platos.get(norm(nb))
       const precio = b ? num(b.precio) : p ? num(p.precio) : null
       if (!precio) avisos.push(`La bebida "${nb}" no tiene precio en la app: entra sin precio (podés ponerle precio local).`)
-      items.push({ ref: b ? 'bebida:' + b.id : p ? 'plato:' + p.id : 'bebida:' + norm(nb), nombre: nb, categoria: 'Bebidas', grupo: 'Bebidas', tipo: 'bebida', precio, del_dia: false, orden: orden++, img: foto(b ? b.img : p ? p.img : null) })
+      // ref por nombre: los ids de bebida_empresa y bebidas se pisan
+      items.push({ ref: p ? 'plato:' + p.id : 'bebida:' + norm(nb), nombre: nb, categoria: 'Bebidas', grupo: 'Bebidas', tipo: 'bebida', precio, del_dia: false, orden: orden++, img: foto(b ? b.img : p ? p.img : null) })
     }
   }
   // sin repetidos (gana el primero)
@@ -213,7 +238,7 @@ async function tabla(nombre) {
   return data
 }
 export async function leerApp() {
-  const nombres = ['asignar_modulo', 'asignar_postre', 'asignar_bebidas', 'mes', 'modulos_fijos', 'modulos', 'platos', 'bebidas']
+  const nombres = ['asignar_modulo', 'asignar_postre', 'asignar_bebidas', 'mes', 'modulos_fijos', 'modulos', 'platos', 'bebidas', 'bebida_empresa']
   const datos = await Promise.all(nombres.map(tabla))
   return Object.fromEntries(nombres.map((n, i) => [n, datos[i]]))
 }
