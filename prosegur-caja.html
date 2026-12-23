@@ -656,8 +656,8 @@ function nombreCorto(q){return String(q.nombre).split(':')[0].trim();}
 function nombreLinea(it,p){
     if(!p)return 'Producto';
     if(!esCombo(p)||!it.el)return p.nombre;
-    var partes=it.el.map(function(id){var q=porId(id);return q?nombreCorto(q):'?';}).join(' + ');
-    return p.categoria==='Combos'?'Combo: '+partes:p.nombre+' ('+partes+')';   // igual que en la base
+    var partes=it.el.map(function(id,i){var q=porId(id),c=Math.max(1,Number((p.combo[i]||{}).cant)||1);return (c>1?c+' x ':'')+(q?nombreCorto(q):'?');}).join(' + ');
+    return (p.categoria==='Combos'||/^promo/i.test(p.categoria))?'Promo: '+partes:p.nombre+' ('+partes+')';   // igual que en la base
 }
 var CB={p:null,el:[]};
 function abrirCombo(p){
@@ -669,7 +669,7 @@ function abrirCombo(p){
 function pintarCombo(){
     $('mcb-grupos').innerHTML=CB.p.combo.map(function(g,i){
         var o=opcionesGrupo(g);
-        return '<div class="cb-grupo">'+esc(g.nombre||('Opción '+(i+1)))+'</div><div class="cb-ops">'+
+        return '<div class="cb-grupo">'+esc(g.nombre||('Opción '+(i+1)))+(Number(g.cant)>1?' (x'+Number(g.cant)+')':'')+'</div><div class="cb-ops">'+
             (o.length?o.map(function(q){return '<button type="button" data-g="'+i+'" data-q="'+q.id+'" class="'+(String(CB.el[i])===String(q.id)?'on':'')+'">'+esc(nombreCorto(q))+'</button>';}).join(''):'<span style="color:#b91c1c">No hay opciones disponibles hoy.</span>')+'</div>';
     }).join('');
 }

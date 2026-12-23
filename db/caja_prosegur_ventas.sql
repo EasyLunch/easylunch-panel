@@ -390,7 +390,7 @@ declare it jsonb; p public.caja_productos; pr record; v_cant int; v_sub numeric 
         v_dm numeric; v_man numeric; v_final numeric; v_did bigint; v_dnom text;
         v_items jsonb; v_dman jsonb; v_tipo text; v_val numeric; v_ids bigint[]; v_base numeric := 0; v_n int := 0; v_k int := 0;
         v_monto numeric; v_resto numeric; v_share numeric; l jsonb; nuevas jsonb := '[]'; v_lt numeric; v_txt text; v_info jsonb := null;
-        v_nom text; v_el jsonb; v_parts text[]; v_gi int; q public.caja_productos;
+        v_nom text; v_el jsonb; v_parts text[]; v_gi int; q public.caja_productos; v_gc int; v_comp jsonb;
 begin
   if jsonb_typeof(p_items) = 'object' then v_items := p_items->'items'; v_dman := p_items->'dman'; else v_items := p_items; end if;
   if jsonb_typeof(v_items) is distinct from 'array' or jsonb_array_length(v_items) = 0 then raise exception 'El ticket está vacío.'; end if;
@@ -418,21 +418,24 @@ begin
       if jsonb_typeof(it->'el') is distinct from 'array' or jsonb_array_length(it->'el') <> jsonb_array_length(p.combo) then
         raise exception 'Elegí las opciones del combo "%".', p.nombre;
       end if;
-      v_parts := array[]::text[];
+      v_parts := array[]::text[]; v_comp := '[]'::jsonb;
       for v_gi in 0 .. jsonb_array_length(p.combo) - 1 loop
         select * into q from public.caja_productos where id = nullif(it->'el'->>v_gi, '')::bigint and local = 'prosegur';
         if q.id is null or not public.caja__combo_ok(p.combo->v_gi, q) then
           raise exception 'Una opción del combo "%" ya no está disponible. Volvé a armarlo.', p.nombre;
         end if;
-        v_parts := v_parts || trim(split_part(q.nombre, ':', 1));
+        -- grupo con cantidad (ej. 2 medialunas): sale '2 Medialuna de manteca' y descuenta 2 del stock
+        v_gc := greatest(coalesce(nullif(p.combo->v_gi->>'cant', '')::int, 1), 1);
+        v_parts := v_parts || (case when v_gc > 1 then v_gc || ' x ' else '' end || trim(split_part(q.nombre, ':', 1)));
+        v_comp := v_comp || (select coalesce(jsonb_agg(q.id), '[]'::jsonb) from generate_series(1, v_gc));
       end loop;
-      -- combos: 'Combo: Latte + Tostado de jamón y queso' (el nombre del combo ya describe las opciones); otros (latte saborizado): 'Latte saborizado (Caramelo)'
-      v_nom := case when p.categoria = 'Combos' then 'Combo: ' || array_to_string(v_parts, ' + ') else p.nombre || ' (' || array_to_string(v_parts, ' + ') || ')' end;
+      -- promos: 'Promo: Latte + 2 Medialuna de manteca' (el nombre del combo ya describe las opciones); otros (latte saborizado): 'Latte saborizado (Caramelo)'
+      v_nom := case when p.categoria = 'Combos' or p.categoria ilike 'promo%' then 'Promo: ' || array_to_string(v_parts, ' + ') else p.nombre || ' (' || array_to_string(v_parts, ' + ') || ')' end;
       v_el := it->'el';
     end if;
     lineas := lineas || (jsonb_build_object('p', p.id, 'nombre', v_nom, 'categoria', p.categoria, 'tipo', p.tipo, 'cant', v_cant, 'lista', pr.lista,
                             'unit', v_final, 'desc_id', v_did, 'desc_nombre', v_dnom, 'total', round(v_final * v_cant, 2), 'iva', p.iva)
-                        || case when v_el is null then '{}'::jsonb else jsonb_build_object('el', v_el) end);
+                        || case when v_el is null then '{}'::jsonb else jsonb_build_object('el', v_el, 'comp', v_comp) end);
     v_sub := v_sub + pr.lista * v_cant;
     v_tot := v_tot + round(v_final * v_cant, 2);
   end loop;
@@ -489,7 +492,7 @@ begin
             nullif(l->>'desc_id', '')::bigint, l->>'desc_nombre', (l->>'total')::numeric, (l->>'iva')::numeric);
     -- stock: el producto, o en un combo cada cosa elegida
     for v_pid in select (l->>'p')::bigint where not (l ? 'el')
-                 union all select x::bigint from jsonb_array_elements_text(case when l ? 'el' then l->'el' else '[]'::jsonb end) x loop
+                 union all select x::bigint from jsonb_array_elements_text(case when l ? 'comp' then l->'comp' when l ? 'el' then l->'el' else '[]'::jsonb end) x loop
       select * into p from public.caja_productos where id = v_pid;
       if p.id is null then continue; end if;
       if p.control_stock then
