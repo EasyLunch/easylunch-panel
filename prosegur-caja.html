@@ -1595,18 +1595,19 @@ function faltantes(ed,lista){   // ítems del pedido que ya no están en la list
     return ed.items.filter(function(i){return !lista.some(function(x){return (i.producto_id&&x.producto_id===i.producto_id)||(i.insumo_id&&x.insumo_id===i.insumo_id)||(i.ref_app&&x.ref_app===i.ref_app);});})
         .map(function(i){return {producto_id:i.producto_id,insumo_id:i.insumo_id,ref_app:i.ref_app,nombre:i.nombre,cat:'Ya pedido',cant:Number(i.cantidad),stock:null,ideal:0,uni:i.unidad};});
 }
-function armarPedido(pid,parte,editar){
+function armarPedido(pid,parte,editar,fechaElegida){
     var pv=PE.d.proveedores.filter(function(p){return p.id===pid;})[0];if(!pv)return;
-    PE.ed={tipo:'pedido',pv:pv,parte:parte,fecha:editar?String(editar.fecha_entrega).slice(0,10):pv.proxima_entrega,items:[],editId:editar?editar.id:null,editNota:editar?editar.nota:''};
+    PE.ed={tipo:'pedido',pv:pv,parte:parte,fecha:editar?String(editar.fecha_entrega).slice(0,10):(fechaElegida||pv.proxima_entrega),items:[],editId:editar?editar.id:null,editNota:editar?editar.nota:''};
     $('pe-pie').removeAttribute('data-t');
     if(parte==='platos'){
         $('pe-cuerpo').innerHTML='<div class="vacio">Trayendo de la app el menú del '+esc(fechaTxt(PE.ed.fecha))+'…</div>';
         apiPedidos({accion:'platos',fecha:PE.ed.fecha}).then(function(r){
             var e=PE.d.platos_estimado||{por_plato:15,fuente:'base'},por=Number(e.por_plato)||0;
-            PE.ed.items=(r.platos||[]).map(function(x){var c=cantDe(editar,x);return {ref_app:x.ref_app,nombre:x.nombre,grupo:x.grupo||'',cant:c==null?por:c};});
+            PE.ed.items=(r.platos||[]).filter(function(x){return !/^\s*XL\b/i.test(x.nombre||'');}).map(function(x){   // las XL no se venden en el local
+                var c=cantDe(editar,x);return {ref_app:x.ref_app,nombre:x.nombre,grupo:x.grupo||'',cant:c==null?por:c};});
             PE.ed.items=PE.ed.items.concat(faltantes(editar,PE.ed.items));
             var quedan=PE.d.productos.filter(function(p){return p.tipo==='vianda'&&(p.del_dia||p.sobrante)&&p.control_stock;}).reduce(function(a,p){return a+Math.max(0,Number(p.stock));},0);
-            var h='<div class="pe-head"><div class="t">'+(editar?'Editar pedido #'+editar.id+' · ':'')+'Platos calientes para el '+esc(fechaTxt(PE.ed.fecha))+'</div><div class="s">Sugerido: <b>'+por+' por plato</b> '+
+            var h='<div class="pe-head"><div class="t">'+(editar?'Editar pedido #'+editar.id+' · ':'')+'Platos calientes para el '+esc(fechaTxt(PE.ed.fecha))+'</div><div class="s">'+selFecha(pv,editar)+'Sugerido: <b>'+por+' por plato</b> '+
                 (e.fuente==='historial'?'(promedio vendido los últimos '+e.dias+' '+esc(fechaTxt(pv.proxima_entrega).split(' ')[0])+')':'(cantidad base: todavía no hay historial suficiente)')+'. Corregí lo que haga falta.'+
                 (quedan?'<br>Hoy quedan <b>'+quedan+'</b> platos del día en stock: los que sobren se siguen vendiendo mañana.':'')+'<br>Producción necesita este pedido antes de las <b>'+esc((PE.d.config&&PE.d.config.hora_platos)||'13:00')+' h</b>.</div></div>';
             if(!PE.ed.items.length)h+='<div class="vacio">La app todavía no tiene cargado el menú del '+esc(fechaTxt(pv.proxima_entrega))+' para Prosegur.<br>Avisale a producción o cargalo en la app y volvé a intentar.</div>';
@@ -1617,7 +1618,7 @@ function armarPedido(pid,parte,editar){
     }
     PE.ed.items=itemsProveedor(pv).map(function(x){var c=cantDe(editar,x);x.cant=c==null?x.sug:c;return x;});
     PE.ed.items=PE.ed.items.concat(faltantes(editar,PE.ed.items));
-    var h='<div class="pe-head"><div class="t">'+(editar?'Editar pedido #'+editar.id+' a ':'Pedido a ')+esc(pv.nombre)+(pv.tipo==='easylunch'?' (sin platos calientes)':'')+'</div><div class="s">Entrega: <b>'+esc(fechaTxt(PE.ed.fecha))+'</b>'+
+    var h='<div class="pe-head"><div class="t">'+(editar?'Editar pedido #'+editar.id+' a ':'Pedido a ')+esc(pv.nombre)+(pv.tipo==='easylunch'?' (sin platos calientes)':'')+'</div><div class="s">'+selFecha(pv,editar)+'Entrega: <b>'+esc(fechaTxt(PE.ed.fecha))+'</b>'+
         (editar?'. Están cargadas las cantidades del pedido: cambiá lo que haga falta y guardá.':' · pedir antes de las '+esc(pv.hora_corte)+' h. Ya viene cargado lo que falta para llegar al stock ideal: corregí lo que haga falta.')+'</div></div>';
     if(!PE.ed.items.length)h+='<div class="vacio">Todavía no hay productos asignados a '+esc(pv.nombre)+'.<br>Se asignan en Configuración → Proveedores y pedidos.</div>';
     var cat=null;
@@ -1628,6 +1629,18 @@ function armarPedido(pid,parte,editar){
     });
     $('pe-cuerpo').innerHTML=h;$('pe-cuerpo').scrollTop=0;pieEditor();
 }
+// Elegir para qué día de entrega es el pedido (por defecto, la próxima entrega del proveedor)
+function selFecha(pv,editar){
+    if(editar)return '';
+    return '<label style="display:inline-flex;align-items:center;gap:8px;margin:2px 0 6px;font-weight:700">Para el día <input type="date" id="pe-fecha" min="'+esc(pv.proxima_entrega)+'" value="'+esc(PE.ed.fecha)+'" style="height:40px;border:1px solid #cbd5e1;border-radius:10px;padding:0 10px;font-size:15px"></label><br>';
+}
+document.addEventListener('change',function(e){
+    if(!e.target||e.target.id!=='pe-fecha'||!PE.ed)return;
+    var f=e.target.value,pv=PE.ed.pv;if(!f||f<pv.proxima_entrega)return;
+    var dw=new Date(f+'T12:00:00').getDay()||7;
+    if((pv.dias||[]).indexOf(dw)<0){aviso(pv.nombre+' no entrega ese día de la semana.',true);e.target.value=PE.ed.fecha;return;}
+    armarPedido(pv.id,PE.ed.parte,null,f);
+});
 function pieEditor(){
     var ed=PE.ed,p=$('pe-pie');if(!ed){p.style.display='none';return;}
     var n=ed.items.filter(function(x){return x.cant>0;}).length;
