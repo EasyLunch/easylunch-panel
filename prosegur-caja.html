@@ -456,7 +456,7 @@
 <div class="fondo" id="m-abrir" role="dialog" aria-modal="true" aria-labelledby="ma-tit">
     <div class="modal">
         <h2 id="ma-tit">Abrir caja</h2>
-        <p style="font-size:15px;color:#475569;line-height:1.5;margin-top:6px">Contá el efectivo con el que arrancás (el cambio para dar vuelto) y escribilo. Si no hay efectivo, poné 0.</p>
+        <p id="ma-txt" style="font-size:15px;color:#475569;line-height:1.5;margin-top:6px">Contá el efectivo con el que arrancás (el cambio para dar vuelto) y escribilo. Si no hay efectivo, poné 0.</p>
         <div class="campo"><label for="ma-fondo">Fondo inicial</label><input id="ma-fondo" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"></div>
         <div class="err" id="ma-err"></div>
         <div class="pie"><button type="button" id="ma-salir">Cambiar usuario</button><button class="ok" id="ma-ok" type="button">Abrir caja</button></div>
@@ -1047,11 +1047,22 @@ $('mc-nueva').onclick=function(){$('m-cobro').style.display='none';$('ticket').c
 function refrescarTurno(){
     return EL.rpc('caja_turno_estado',{p_token:S.token}).then(function(t){
         S.turno=t&&t.abierto?t.resumen:null;
+        if(t&&!t.abierto){S.saldoAnt=t.saldo_anterior;S.puedeCorregir=!!t.puede_corregir;}
         if(!S.turno&&$('m-cierre').style.display!=='flex')abrirCaja();
         if(S.turno)$('m-abrir').style.display='none';
     });
 }
-function abrirCaja(){$('ma-fondo').value='';$('ma-err').style.display='none';$('m-abrir').style.display='flex';setTimeout(function(){$('ma-fondo').focus();},50);}
+function abrirCaja(){
+    $('ma-err').style.display='none';$('m-abrir').style.display='flex';
+    var pintar=function(){
+        var ant=S.saldoAnt,f=$('ma-fondo');
+        if(ant==null){f.value='';f.readOnly=false;$('ma-txt').innerHTML='Contá el efectivo con el que arrancás (el cambio para dar vuelto) y escribilo. Si no hay efectivo, poné 0.';setTimeout(function(){f.focus();},50);return;}
+        f.value=String(Number(ant));f.readOnly=!S.puedeCorregir;
+        $('ma-txt').innerHTML='La caja arranca con el <b>saldo del cierre anterior: '+esc(plata(ant))+'</b>. Contá el efectivo: si no coincide, '+(S.puedeCorregir?'corregí el monto (queda anotado quién y cuánto).':'avisale al encargado antes de abrir.');
+    };
+    pintar();
+    EL.rpc('caja_turno_estado',{p_token:S.token}).then(function(t){if(t&&!t.abierto){S.saldoAnt=t.saldo_anterior;S.puedeCorregir=!!t.puede_corregir;pintar();}}).catch(function(){});
+}
 $('ma-ok').onclick=function(){
     var v=$('ma-fondo').value===''?0:Number(String($('ma-fondo').value).replace(',','.'));
     if(!(v>=0)){$('ma-err').textContent='Revisá el monto.';$('ma-err').style.display='block';return;}
