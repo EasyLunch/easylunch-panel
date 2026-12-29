@@ -880,7 +880,7 @@ function pintarStock(){
         return '<div class="fila" style="grid-template-columns:minmax(200px,1.2fr) minmax(220px,2fr) 160px"><div class="nom">'+esc(p.nombre)+'</div><div style="font-size:13px">'+txt+'</div><div class="acciones">'+(S.yo.admin?'<button class="btn chico" data-st="receta" data-id="'+p.id+'" type="button">Editar receta</button>':'')+'</div></div>';
     }).join(''):'<div class="vacio">No hay productos de cafetería todavía.</div>';
     // movimientos
-    var TM={ingreso:'Ingreso',ajuste:'Ajuste por conteo',merma:'Merma',anulacion:'Anulación de venta'};
+    var TM={ingreso:'Ingreso',ajuste:'Ajuste por conteo',merma:'Desperdicio',consumo:'Consumo del personal',anulacion:'Anulación de venta'};
     $('lista-movs').innerHTML=d.movimientos.length?d.movimientos.slice(0,60).map(function(m){
         var c=Number(m.cantidad);
         return '<div class="fila-h" style="grid-template-columns:130px 120px minmax(160px,1.2fr) 150px 110px minmax(120px,1fr)"><div>'+esc(fechaHora(m.fecha))+'</div><div>'+esc(m.usuario)+'</div><div><b>'+esc(m.nombre)+'</b></div><div>'+esc(TM[m.tipo]||m.tipo)+'</div><div style="color:'+(c<0?'#b91c1c':'#15803d')+';font-weight:700">'+(c>0?'+':'')+fmtCant(c,m.unidad)+'</div><div>'+esc(m.motivo)+'</div></div>';

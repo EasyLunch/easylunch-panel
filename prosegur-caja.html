@@ -230,6 +230,22 @@
         .pe-pie button{height:56px;border-radius:14px;border:0;padding:0 22px;font-size:17px;font-weight:800;}
         .pe-pie .env{background:#16a34a;color:white;} .pe-pie .env:disabled{opacity:.5;}
         .pe-pie .vol{background:#f1f5f9;color:#334155;}
+        /* stock */
+        .st-res{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;}
+        .st-res .r{flex:1;min-width:200px;border-radius:12px;padding:10px 14px;background:#f8fafc;border:1px solid #e2e8f0;}
+        .st-res .r b{display:block;font-size:20px;} .st-res .r small{color:#64748b;font-size:13px;}
+        .st-res .r.mer b{color:#b91c1c;} .st-res .r.con b{color:#b45309;}
+        .st-busca{width:100%;height:48px;border:2px solid #e2e8f0;border-radius:12px;padding:0 14px;font-size:16px;outline:none;margin-top:10px;}
+        .st-busca:focus{border-color:#0f766e;}
+        .st-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}
+        .st-chips button{height:40px;border-radius:999px;border:2px solid #e2e8f0;background:white;padding:0 14px;font-weight:700;color:#334155;font-size:14px;}
+        .st-chips button.on{border-color:#0f766e;background:#ccfbf1;color:#115e59;}
+        .st-num{flex:none;font-size:20px;font-weight:800;min-width:70px;text-align:right;color:#0f172a;}
+        .st-num.bajo{color:#b45309;} .st-num.neg{color:#b91c1c;}
+        .st-tag{display:inline-block;border-radius:999px;padding:2px 8px;font-size:12px;font-weight:800;margin-right:6px;vertical-align:1px;}
+        .st-tag.ingreso{background:#dcfce7;color:#166534;} .st-tag.merma{background:#fee2e2;color:#b91c1c;} .st-tag.consumo{background:#fef3c7;color:#92400e;}
+        .st-tag.ajuste{background:#e0e7ff;color:#3730a3;} .st-tag.anulacion{background:#f1f5f9;color:#475569;}
+        .pe-card button.go.verde{background:#16a34a;} .pe-card button.go.rojo{background:#dc2626;} .pe-card button.go.ambar{background:#d97706;} .pe-card button.go.azul{background:#4338ca;}
         .ico .bad-n{background:#ef4444;color:white;border-radius:999px;font-size:12px;min-width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;padding:0 6px;}
         .fact{margin:14px 0 0;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:12px 14px;text-align:left;}
         .fact .ft{font-weight:800;font-size:15px;color:#0f172a;} .fact .fs{font-size:13px;color:#64748b;margin-top:2px;line-height:1.4;}
@@ -281,6 +297,7 @@
         <button class="ico" id="btn-sync" type="button" title="Traer de la app los productos y el plato del día">⟳<span class="txt-l"> Sincronizar</span></button>
         <button class="ico" id="btn-retiros" type="button" title="Retiro de pedidos de la app" style="background:#166534">📦<span class="txt-l"> Retiros app</span></button>
         <button class="ico" id="btn-pedidos" type="button" title="Pedidos a proveedores y recepción de mercadería" style="background:#1d4ed8">📋<span class="txt-l"> Pedidos</span><span class="bad-n" id="pe-badge" style="display:none"></span></button>
+        <button class="ico" id="btn-stock" type="button" title="Stock: ingresos, desperdicios y consumo del personal" style="background:#0f766e">📦<span class="txt-l"> Stock</span></button>
         <button class="ico" id="btn-ventas" type="button" title="Ventas del turno">🧾<span class="txt-l"> Ventas</span></button>
         <button class="ico" id="btn-mov" type="button" title="Ingreso o egreso de efectivo">±<span class="txt-l"> Efectivo</span></button>
         <button class="ico rojo" id="btn-cerrar" type="button" title="Cerrar caja">🔒<span class="txt-l"> Cerrar caja</span></button>
@@ -409,6 +426,18 @@
         <p id="mf-txt" style="color:#475569;margin:8px 0 6px;line-height:1.45"></p>
         <div class="pie" style="justify-content:center"><button type="button" id="mf-no">Volver</button><button class="ok" id="mf-si" type="button"></button></div>
     </div>
+</div>
+
+<!-- stock -->
+<div class="ret" id="stk" role="dialog" aria-modal="true" aria-labelledby="st-tit">
+    <div class="ret-top" style="background:#0f766e">
+        <h2 id="st-tit">Stock</h2>
+        <span class="sp"></span>
+        <button type="button" id="st-act">⟳ Actualizar</button>
+        <button type="button" id="st-cerrar">✕ Cerrar</button>
+    </div>
+    <div class="pe-cuerpo" id="st-cuerpo"></div>
+    <div class="pe-pie" id="st-pie" style="display:none"></div>
 </div>
 
 <!-- pedidos a proveedores -->
@@ -1720,8 +1749,146 @@ $('btn-full').onclick=function(){
 var lock=null;
 function pedirWakeLock(){try{if(navigator.wakeLock&&!lock)navigator.wakeLock.request('screen').then(function(l){lock=l;l.addEventListener('release',function(){lock=null;});}).catch(function(){});}catch(e){}}
 pedirWakeLock();
-document.addEventListener('keydown',function(e){if(e.key==='Escape'){['m-mov','m-ventas'].forEach(function(x){$(x).style.display='none';});if(!QR.activo&&$('mc-listo').style.display==='none')$('m-cobro').style.display='none';$('ret').style.display='none';$('ticket').classList.remove('abierto');}});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'){['m-mov','m-ventas'].forEach(function(x){$(x).style.display='none';});if(!QR.activo&&$('mc-listo').style.display==='none')$('m-cobro').style.display='none';$('ret').style.display='none';if($('stk'))$('stk').style.display='none';$('ticket').classList.remove('abierto');}});
 iniciar();
+
+// ─── STOCK: ingresos, desperdicios, consumo del personal y conteo ───
+var SK={d:null,ed:null,q:''};
+var SK_TIT={ingreso:'Ingreso de mercadería',merma:'Desperdicio',consumo:'Consumo del personal',ajuste:'Conteo',anulacion:'Anulación de venta'};
+var SK_MOT=['Venció','Sobró del día','Se cayó o rompió','Mal estado','Error de preparación'];
+function skNorm(t){return String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
+function skCant(n,u){var v=Math.round(Number(n||0)*1000)/1000;return v.toLocaleString('es-AR')+(u&&u!=='u'?' '+u:'');}
+function abrirStock(){
+    $('stk').style.display='flex';$('st-pie').style.display='none';SK.ed=null;
+    $('st-cuerpo').innerHTML='<div class="vacio">Cargando…</div>';
+    return EL.rpc('caja_stock_caja',{p_token:S.token}).then(function(d){SK.d=d;pintarStockInicio();})
+        .catch(function(err){$('st-cuerpo').innerHTML='<div class="vacio">No se pudo cargar: '+esc(err.message)+'</div>';});
+}
+$('btn-stock').onclick=abrirStock;
+$('st-act').onclick=abrirStock;
+$('st-cerrar').onclick=function(){$('stk').style.display='none';SK.ed=null;};
+function pintarStockInicio(){
+    SK.ed=null;$('st-pie').style.display='none';
+    var d=SK.d,r=d.resumen||{},mer=r.merma||{unidades:0,valor:0},con=r.consumo||{unidades:0,valor:0};
+    var card=function(t,s,acc,cls){return '<div class="pe-card"><div class="t">'+t+'</div><div class="s">'+s+'</div><button class="go '+cls+'" type="button" data-st="'+acc+'">'+t+'</button></div>';};
+    var h='<div class="pe-head"><div class="t">Stock del local</div><div class="s">Cada venta descuenta sola y lo que se recibe en <b>Pedidos</b> suma solo. Acá cargá lo que entra por otro lado, lo que se tira y lo que consume el personal.</div>'+
+        '<div class="st-res"><div class="r mer"><small>Desperdicio · últimos 7 días</small><b>'+skCant(mer.unidades)+' u · '+plata(mer.valor)+'</b></div>'+
+        '<div class="r con"><small>Consumo del personal · últimos 7 días</small><b>'+skCant(con.unidades)+' u · '+plata(con.valor)+'</b></div></div>'+
+        '<div class="s" style="margin-top:6px;font-size:12px">Valorizado a precio de lista.</div></div>';
+    h+='<div class="pe-sec"><div class="pe-cards">'+
+        card('Ingreso de mercadería','Llegó algo que no vino por un pedido de la caja.','ingreso','verde')+
+        card('Desperdicio','Se venció, se cayó, sobró y no se puede vender.','merma','rojo')+
+        card('Consumo del personal','Lo que come o toma alguien del equipo.','consumo','ambar')+
+        (d.encargado?card('Conteo','Contaste lo que hay y no coincide con el sistema.','ajuste','azul'):'')+
+        '</div></div>';
+    // stock actual
+    var prods=d.productos.filter(function(p){return p.control_stock;}),ins=d.insumos;
+    h+='<div class="pe-sec"><h3>Stock actual</h3><input class="st-busca" id="st-q" type="search" placeholder="Buscar producto o insumo…" value="'+esc(SK.q)+'" autocomplete="off"><div id="st-lista" style="margin-top:10px"></div></div>';
+    // movimientos
+    var movs=d.movimientos||[];
+    h+='<div class="pe-sec"><h3>Movimientos de los últimos 7 días (sin ventas)</h3>'+(movs.length?movs.map(function(m){
+        var f=new Date(m.fecha),cuando=f.toLocaleDateString('es-AR',{weekday:'short',day:'2-digit',month:'2-digit'})+' '+f.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
+        var signo=m.tipo==='ingreso'?'+':(m.tipo==='ajuste'||m.tipo==='anulacion')?(Number(m.cantidad)>=0?'+':'−'):'−';
+        var cant=m.tipo==='ajuste'||m.tipo==='anulacion'?Math.abs(Number(m.cantidad)):Number(m.unidades);
+        var det=[cuando,m.usuario,m.persona?'Consumió: '+m.persona:'',m.motivo,(m.tipo==='merma'||m.tipo==='consumo')&&m.precio?plata(Number(m.precio)*cant):''].filter(String).map(esc).join(' · ');
+        return '<div class="pe-it"><div class="n"><b><span class="st-tag '+esc(m.tipo)+'">'+esc(SK_TIT[m.tipo]||m.tipo)+'</span>'+esc(m.nombre)+'</b><small>'+det+'</small></div><div class="st-num">'+signo+skCant(cant,m.unidad)+'</div></div>';
+    }).join(''):'<div class="vacio" style="padding:20px">Todavía no hay movimientos.</div>')+'</div>';
+    $('st-cuerpo').innerHTML=h;
+    var pintarLista=function(){
+        var q=skNorm(SK.q),l='',cat=null;
+        var all=prods.map(function(p){return {nombre:p.nombre,cat:p.categoria||'Otros',stock:Number(p.stock),min:Number(p.stock_minimo),u:'u'};})
+            .concat(ins.map(function(i){return {nombre:i.nombre,cat:'Insumos',stock:Number(i.stock),min:Number(i.stock_minimo),u:i.unidad};}))
+            .filter(function(x){return !q||skNorm(x.nombre+' '+x.cat).indexOf(q)>=0;});
+        all.forEach(function(x){
+            if(x.cat!==cat){cat=x.cat;l+='<div class="pe-cat" style="margin-left:0">'+esc(cat)+'</div>';}
+            var bajo=x.min>0&&x.stock<=x.min;
+            l+='<div class="pe-it"><div class="n"><b>'+esc(x.nombre)+'</b>'+(bajo?'<small class="bajo">Bajo el mínimo ('+skCant(x.min,x.u)+')</small>':x.min>0?'<small>Mínimo '+skCant(x.min,x.u)+'</small>':'')+'</div><div class="st-num'+(x.stock<0?' neg':bajo?' bajo':'')+'">'+skCant(x.stock,x.u)+'</div></div>';
+        });
+        $('st-lista').innerHTML=l||'<div class="vacio" style="padding:20px">'+(q?'No hay nada con ese nombre.':'Ningún producto tiene control de stock todavía. Se activa solo con el primer ingreso.')+'</div>';
+    };
+    pintarLista();
+    $('st-q').addEventListener('input',function(){SK.q=this.value;pintarLista();});
+}
+$('st-cuerpo').addEventListener('click',function(e){
+    var b=e.target.closest('[data-st]');if(b){armarStock(b.getAttribute('data-st'));return;}
+    var c=e.target.closest('[data-mot]');if(c&&SK.ed){var inp=$('st-mot');if(inp){inp.value=c.getAttribute('data-mot');[].forEach.call(document.querySelectorAll('#st-chips button'),function(x){x.classList.toggle('on',x===c);});pieStock();}return;}
+    var m=e.target.closest('[data-smenos],[data-smas]');
+    if(m&&SK.ed){var i=Number(m.getAttribute('data-smenos')||m.getAttribute('data-smas')),it=SK.ed.items[i],paso=it.u==='u'?1:(it.u==='g'||it.u==='ml'?100:1);
+        it.cant=Math.max(0,Math.round((Number(it.cant||0)+(m.hasAttribute('data-smas')?paso:-paso))*1000)/1000);
+        var inp2=document.querySelector('#st-cuerpo input[data-si="'+i+'"]');if(inp2)inp2.value=it.cant;
+        m.closest('.pe-it').classList.toggle('con',SK.ed.tipo==='ajuste'?it.cant!==it.stock:it.cant>0);pieStock();}
+});
+$('st-cuerpo').addEventListener('input',function(e){
+    var t=e.target;if(!SK.ed)return;
+    if(t.hasAttribute('data-si')){var it=SK.ed.items[Number(t.getAttribute('data-si'))];it.cant=t.value===''?(SK.ed.tipo==='ajuste'?it.stock:0):Math.max(0,Number(t.value));
+        t.closest('.pe-it').classList.toggle('con',SK.ed.tipo==='ajuste'?it.cant!==it.stock:it.cant>0);pieStock();}
+    if(t.id==='st-fq'){SK.ed.q=t.value;filtrarStockEd();}
+});
+function armarStock(tipo){
+    var d=SK.d,items=[];
+    d.productos.forEach(function(p){
+        if(tipo==='ingreso'&&p.receta)return;              // lo que se prepara (cafetería) no entra: entran sus insumos
+        if(tipo==='ajuste'&&!p.control_stock)return;
+        items.push({producto_id:p.id,nombre:p.nombre,cat:p.categoria||'Otros',stock:Number(p.stock),ctrl:p.control_stock,precio:p.precio,u:'u',cant:tipo==='ajuste'?Number(p.stock):0});
+    });
+    d.insumos.forEach(function(i){items.push({insumo_id:i.id,nombre:i.nombre,cat:'Insumos',stock:Number(i.stock),ctrl:true,u:i.unidad,cant:tipo==='ajuste'?Number(i.stock):0});});
+    items.sort(function(a,b){return (a.cat==='Insumos')-(b.cat==='Insumos')||a.cat.localeCompare(b.cat,'es')||a.nombre.localeCompare(b.nombre,'es');});
+    SK.ed={tipo:tipo,items:items,q:''};
+    var sub={ingreso:'Poné cuánto llegó de cada cosa. Suma al stock.',merma:'Poné cuánto se tiró de cada cosa y el motivo. Resta del stock.',
+        consumo:'Poné qué consumió y quién. Resta del stock.',ajuste:'Poné cuánto hay realmente. Solo se guardan los que cambies.'}[tipo];
+    var h='<div class="pe-head"><div class="t">'+esc(SK_TIT[tipo])+'</div><div class="s">'+sub+(tipo==='merma'||tipo==='consumo'?' Si es de cafetería, descuenta también los insumos de la receta.':'')+'</div>'+
+        (tipo==='merma'?'<div class="st-chips" id="st-chips">'+SK_MOT.map(function(m){return '<button type="button" data-mot="'+esc(m)+'">'+esc(m)+'</button>';}).join('')+'</div>':'')+
+        '<input class="st-busca" id="st-fq" type="search" placeholder="Buscar…" autocomplete="off"></div><div id="st-ed"></div>';
+    $('st-cuerpo').innerHTML=h;$('st-cuerpo').scrollTop=0;
+    filtrarStockEd();
+    var p=$('st-pie');
+    p.innerHTML='<button class="vol" type="button" id="st-vol">← Volver</button>'+
+        (tipo==='consumo'?'<input type="text" id="st-per" maxlength="80" placeholder="¿Quién lo consumió? (obligatorio)">':'')+
+        '<input type="text" id="st-mot" maxlength="200" placeholder="'+({ingreso:'Remito o de dónde vino (opcional)',merma:'Motivo (obligatorio)',consumo:'Nota (opcional)',ajuste:'Nota del conteo (opcional)'}[tipo])+'">'+
+        '<button class="env" type="button" id="st-env"></button>';
+    $('st-vol').onclick=pintarStockInicio;$('st-env').onclick=guardarStock;
+    $('st-mot').oninput=pieStock;if($('st-per'))$('st-per').oninput=pieStock;
+    p.style.display='flex';pieStock();
+}
+function filtrarStockEd(){
+    var ed=SK.ed,q=skNorm(ed.q),h='',cat=null;
+    ed.items.forEach(function(it,i){
+        if(q&&skNorm(it.nombre+' '+it.cat).indexOf(q)<0)return;
+        if(it.cat!==cat){cat=it.cat;h+='<div class="pe-cat">'+esc(cat)+'</div>';}
+        var info=it.ctrl?'Hay '+skCant(it.stock,it.u):'Sin control de stock';
+        if(ed.tipo==='ingreso'&&!it.ctrl)info+=' · se activa con este ingreso';
+        if((ed.tipo==='merma'||ed.tipo==='consumo')&&it.precio)info+=' · '+plata(it.precio);
+        var con=ed.tipo==='ajuste'?it.cant!==it.stock:it.cant>0;
+        h+='<div class="pe-lista"><div class="pe-it'+(con?' con':'')+'"><div class="n"><b>'+esc(it.nombre)+'</b><small'+(it.ctrl&&it.stock<0?' class="bajo"':'')+'>'+esc(info)+'</small></div>'+
+            '<div class="pe-step"><button type="button" data-smenos="'+i+'" aria-label="Menos">−</button><input type="number" inputmode="decimal" min="0" step="any" data-si="'+i+'" value="'+esc(it.cant)+'" aria-label="Cantidad de '+esc(it.nombre)+'">'+
+            '<button type="button" data-smas="'+i+'" aria-label="Más">+</button></div>'+(it.u!=='u'?'<div style="width:28px;color:#64748b;font-weight:700">'+esc(it.u)+'</div>':'')+'</div></div>';
+    });
+    $('st-ed').innerHTML=h||'<div class="vacio" style="padding:20px">No hay nada con ese nombre.</div>';
+}
+function stockCambiados(){var ed=SK.ed;return ed.items.filter(function(x){return ed.tipo==='ajuste'?x.cant!==x.stock:x.cant>0;});}
+function pieStock(){
+    var ed=SK.ed;if(!ed||!$('st-env'))return;
+    var l=stockCambiados(),n=l.length,falta='';
+    if(ed.tipo==='merma'&&!$('st-mot').value.trim())falta='Falta el motivo';
+    if(ed.tipo==='consumo'&&!$('st-per').value.trim())falta='Falta quién lo consumió';
+    var val=(ed.tipo==='merma'||ed.tipo==='consumo')?l.reduce(function(a,x){return a+(x.precio||0)*x.cant;},0):0;
+    $('st-env').textContent=!n?'Poné alguna cantidad':falta?falta:('Guardar ('+n+')'+(val?' · '+plata(val):''));
+    $('st-env').disabled=!n||!!falta;
+}
+function guardarStock(){
+    var ed=SK.ed,b=$('st-env');if(!ed||b.disabled)return;
+    var l=stockCambiados(),mot=$('st-mot').value.trim();
+    var items=l.map(function(x){return {producto_id:x.producto_id||null,insumo_id:x.insumo_id||null,cantidad:x.cant};});
+    b.disabled=true;b.textContent='Guardando…';
+    var pr;
+    if(ed.tipo==='ingreso')pr=EL.rpc('caja_stock_ingreso',{p_token:S.token,p_items:items,p_motivo:mot});
+    else if(ed.tipo==='ajuste')pr=l.reduce(function(acc,x){return acc.then(function(){return EL.rpc('caja_stock_ajuste',{p_token:S.token,p_producto_id:x.producto_id||null,p_insumo_id:x.insumo_id||null,p_tipo:'ajuste',p_cantidad:x.cant,p_motivo:mot});});},Promise.resolve());
+    else pr=EL.rpc('caja_stock_baja',{p_token:S.token,p_tipo:ed.tipo,p_items:items,p_motivo:mot,p_persona:ed.tipo==='consumo'?$('st-per').value.trim():''});
+    pr.then(function(){
+        aviso(SK_TIT[ed.tipo]+' guardado: '+l.length+' producto'+(l.length===1?'':'s')+'.');
+        return abrirStock();
+    }).catch(function(err){aviso('No se pudo guardar: '+err.message,true);b.disabled=false;pieStock();});
+}
 </script>
 </body>
 </html>
